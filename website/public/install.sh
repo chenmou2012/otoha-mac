@@ -159,28 +159,6 @@ detect_distro_family() {
   esac
 }
 
-detect_fcitx5_sys_addondir() {
-  if command -v pkg-config >/dev/null 2>&1; then
-    pc_dir="$(pkg-config --variable=addondir Fcitx5Core 2>/dev/null || true)"
-    if [ -n "$pc_dir" ] && [ -d "$pc_dir" ]; then
-      (cd "$pc_dir" 2>/dev/null && pwd -P) || echo "$pc_dir"
-      return 0
-    fi
-  fi
-  arch_gnu="$(uname -m)-linux-gnu"
-  for cand in \
-    "/usr/lib/${arch_gnu}/fcitx5" \
-    "/usr/lib64/fcitx5" \
-    "/usr/lib/fcitx5" \
-    "/usr/local/lib/fcitx5"; do
-    if [ -d "$cand" ]; then
-      (cd "$cand" 2>/dev/null && pwd -P) || echo "$cand"
-      return 0
-    fi
-  done
-  return 1
-}
-
 try_reload_fcitx5() {
   mode="${1:-reload}"
   if [ "$mode" = "restart" ] && [ -x "$OTOHA_HOME/current/bin/otohactl" ]; then
@@ -339,29 +317,6 @@ ensure_linux_default_lexicons() {
     "$OTOHA_DEFAULT_LEXICON_BASE_SHA256"
 }
 
-write_install_manifest() {
-  mode="$1"
-  ver="$2"
-  addon_dir="$3"
-  now_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '1970-01-01T00:00:00Z')"
-  tmp_m="$OTOHA_HOME/install-manifest.json.tmp.$$"
-  if [ -n "$addon_dir" ]; then
-    addon_json="\"$addon_dir\""
-  else
-    addon_json="null"
-  fi
-  cat >"$tmp_m" <<EOF
-{
-  "schema_version": 1,
-  "install_mode": "$mode",
-  "current_version": "$ver",
-  "fcitx5_addon_dir": $addon_json,
-  "updated_at": "$now_iso"
-}
-EOF
-  mv -f "$tmp_m" "$OTOHA_HOME/install-manifest.json"
-}
-
 uninstall_linux() {
   log_info "正在卸载 Linux 自托管安装的 Otoha 音羽输入法..."
   if [ -x "$OTOHA_HOME/current/bin/otohactl" ]; then
@@ -439,133 +394,38 @@ install_linux() {
   fetch_release_asset "$VERSION" "SHA256SUMS.txt" "$work_dir/SHA256SUMS.txt"
   verify_against_sha256sums "$work_dir/SHA256SUMS.txt" "$tarball" "$work_dir/$tarball"
 
-  stage_dir="$work_dir/extracted"
-  mkdir -p "$stage_dir"
-  tar -xzf "$work_dir/$tarball" -C "$stage_dir"
+  # 从归档中提取新版 otohactl，统一委托给 `otohactl apply-bundle` 完成全部文件部署、
+  # 单次提权原子安装 libotoha.so + libotohaui.so、软链翻转与安装清单写入（与 Studio / CLI 唯一共享核心）
+  ctl_entry="$(tar -tzf "$work_dir/$tarball" | grep -m1 -E '(^|/)bin/otohactl$' || true)"
+  [ -n "$ctl_entry" ] || die "便携归档结构异常：缺少 bin/otohactl"
+  mkdir -p "$work_dir/boot"
+  tar -xzf "$work_dir/$tarball" -C "$work_dir/boot" "$ctl_entry"
+  bootstrap_ctl="$work_dir/boot/$ctl_entry"
+  chmod 755 "$bootstrap_ctl"
 
-  src_root="$stage_dir"
-  if [ ! -f "$src_root/bin/otoha-runtime" ]; then
-    for d in "$stage_dir"/*; do
-      if [ -d "$d" ] && [ -f "$d/bin/otoha-runtime" ]; then
-        src_root="$d"
-        break
-      fi
-    done
-  fi
-  [ -f "$src_root/bin/otoha-runtime" ] || die "便携归档结构异常：缺少 bin/otoha-runtime"
-  [ -f "$src_root/bin/otohactl" ] || die "便携归档结构异常：缺少 bin/otohactl"
-
-  rel_dir="$OTOHA_HOME/releases/$VERSION"
-  tmp_rel="$OTOHA_HOME/releases/.installing-${VERSION}.$$"
-  mkdir -p "$OTOHA_HOME/releases" "$OTOHA_BIN_DIR"
-  rm -rf "$tmp_rel"
-  cp -R "$src_root" "$tmp_rel"
-  chmod 755 "$tmp_rel/bin/otoha-runtime" "$tmp_rel/bin/otohactl"
-  if [ -f "$tmp_rel/bin/otoha-studio" ]; then
-    chmod 755 "$tmp_rel/bin/otoha-studio"
-  fi
-  rm -rf "$rel_dir"
-  mv "$tmp_rel" "$rel_dir"
-
-  # 原子翻转 current 软链并暴露到 ~/.local/bin
-  tmp_link="$OTOHA_HOME/.current.tmp.$$"
-  rm -f "$tmp_link"
-  ln -s "releases/$VERSION" "$tmp_link"
-  if ! mv -Tf "$tmp_link" "$OTOHA_HOME/current" 2>/dev/null; then
-    rm -f "$tmp_link"
-    ln -sfn "releases/$VERSION" "$OTOHA_HOME/current"
+  mode_flag="auto"
+  if [ "$NO_SUDO" -eq 1 ]; then
+    mode_flag="user"
   fi
 
-  ln -sf "$OTOHA_HOME/current/bin/otoha-runtime" "$OTOHA_BIN_DIR/otoha-runtime"
-  ln -sf "$OTOHA_HOME/current/bin/otohactl" "$OTOHA_BIN_DIR/otohactl"
-  if [ -f "$OTOHA_HOME/current/bin/otoha-studio" ]; then
-    ln -sf "$OTOHA_HOME/current/bin/otoha-studio" "$OTOHA_BIN_DIR/otoha-studio"
-  fi
+  log_info "正在通过新版 otohactl 部署 Otoha v${VERSION}（含 Fcitx5 插件与桌面入口）..."
+  OTOHA_HOME="$OTOHA_HOME" OTOHA_BIN_DIR="$OTOHA_BIN_DIR" OTOHA_APPLY_BUNDLE_DELEGATED=1 \
+    "$bootstrap_ctl" apply-bundle \
+    --archive "$work_dir/$tarball" \
+    --version "$VERSION" \
+    --mode "$mode_flag" \
+    --bootstrap \
+    --skip-service-restart \
+    --bin-dir "$OTOHA_BIN_DIR"
 
-  # 安装 Fcitx5 用户级元数据、桌面入口与图标（无需 root）
-  xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
-  xdg_config="${XDG_CONFIG_HOME:-$HOME/.config}"
-  mkdir -p \
-    "$xdg_data/fcitx5/addon" \
-    "$xdg_data/fcitx5/inputmethod" \
-    "$xdg_data/fcitx5/themes" \
-    "$xdg_data/applications" \
-    "$xdg_data/icons/hicolor/scalable/apps"
-
-  if [ -f "$rel_dir/share/fcitx5/addon/otoha.conf" ]; then
-    cp -f "$rel_dir/share/fcitx5/addon/otoha.conf" "$xdg_data/fcitx5/addon/otoha.conf"
-  fi
-  if [ -f "$rel_dir/share/fcitx5/addon/otohaui.conf" ]; then
-    cp -f "$rel_dir/share/fcitx5/addon/otohaui.conf" "$xdg_data/fcitx5/addon/otohaui.conf"
-  fi
-  if [ -f "$rel_dir/share/fcitx5/inputmethod/otoha.conf" ]; then
-    cp -f "$rel_dir/share/fcitx5/inputmethod/otoha.conf" "$xdg_data/fcitx5/inputmethod/otoha.conf"
-  fi
-  for theme_name in otoha-light otoha-dark; do
-    if [ -d "$rel_dir/share/fcitx5/themes/$theme_name" ]; then
-      rm -rf "$xdg_data/fcitx5/themes/$theme_name"
-      cp -R "$rel_dir/share/fcitx5/themes/$theme_name" "$xdg_data/fcitx5/themes/$theme_name"
-    fi
-  done
-  if [ -f "$rel_dir/share/applications/otoha-studio.desktop" ]; then
-    escaped_exec="$(printf '%s' "$OTOHA_BIN_DIR/otoha-studio" | sed 's/[\\&|]/\\&/g')"
-    sed "s|^Exec=.*|Exec=$escaped_exec|" \
-      "$rel_dir/share/applications/otoha-studio.desktop" > "$xdg_data/applications/otoha-studio.desktop"
-  fi
-  if [ -f "$rel_dir/share/icons/hicolor/scalable/apps/otoha-studio.svg" ]; then
-    cp -f "$rel_dir/share/icons/hicolor/scalable/apps/otoha-studio.svg" \
-      "$xdg_data/icons/hicolor/scalable/apps/otoha-studio.svg"
-  fi
-
-  # 安装 Fcitx5 共享插件 libotoha.so（及可选流畅候选框 libotohaui.so）
-  so_src="$rel_dir/lib/fcitx5/libotoha.so"
-  ui_so_src="$rel_dir/lib/fcitx5/libotohaui.so"
-  sys_addondir="$(detect_fcitx5_sys_addondir || true)"
   install_mode="user_only"
-  recorded_addondir="$OTOHA_HOME/fcitx5"
-  need_relogin=0
-
-  if [ -f "$so_src" ]; then
-    if [ "$NO_SUDO" -eq 0 ] && [ -n "$sys_addondir" ]; then
-      if [ -w "$sys_addondir" ]; then
-        install -Dm755 "$so_src" "$sys_addondir/libotoha.so"
-        if [ -f "$ui_so_src" ]; then
-          install -Dm755 "$ui_so_src" "$sys_addondir/libotohaui.so"
-        fi
-        install_mode="system_addon"
-        recorded_addondir="$sys_addondir"
-      elif command -v sudo >/dev/null 2>&1; then
-        log_info "正在将 Fcitx5 插件安装到 $sys_addondir（需要一次 sudo，便于免注销热重载）..."
-        if sudo install -Dm755 "$so_src" "$sys_addondir/libotoha.so"; then
-          if [ -f "$ui_so_src" ]; then
-            sudo install -Dm755 "$ui_so_src" "$sys_addondir/libotohaui.so" || log_warn "libotohaui.so 安装失败，将自动回退经典 UI"
-          fi
-          install_mode="system_addon"
-          recorded_addondir="$sys_addondir"
-        else
-          log_warn "sudo 安装被跳过或失败，自动切换为纯用户态模式（--no-sudo）。"
-        fi
-      fi
-    fi
-
-    if [ "$install_mode" = "user_only" ]; then
-      mkdir -p "$OTOHA_HOME/fcitx5" "$xdg_config/environment.d"
-      install -Dm755 "$so_src" "$OTOHA_HOME/fcitx5/libotoha.so"
-      if [ -f "$ui_so_src" ]; then
-        install -Dm755 "$ui_so_src" "$OTOHA_HOME/fcitx5/libotohaui.so"
-      fi
-      if [ -n "$sys_addondir" ]; then
-        printf 'FCITX_ADDON_DIRS=%s:%s\n' "$OTOHA_HOME/fcitx5" "$sys_addondir" > "$xdg_config/environment.d/60-otoha-fcitx5.conf"
-      else
-        printf 'FCITX_ADDON_DIRS=%s:/usr/lib/fcitx5\n' "$OTOHA_HOME/fcitx5" > "$xdg_config/environment.d/60-otoha-fcitx5.conf"
-      fi
-      need_relogin=1
-    fi
-  else
-    log_warn "归档未包含 lib/fcitx5/libotoha.so，已跳过 Fcitx5 插件安装。"
+  if [ -f "$OTOHA_HOME/install-manifest.json" ] && grep -q '"install_mode"[[:space:]]*:[[:space:]]*"system_addon"' "$OTOHA_HOME/install-manifest.json"; then
+    install_mode="system_addon"
   fi
-
-  write_install_manifest "$install_mode" "$VERSION" "$recorded_addondir"
+  need_relogin=0
+  if [ "$install_mode" = "user_only" ]; then
+    need_relogin=1
+  fi
 
   # 升级时自动清理旧版 otoha-update.timer / otoha-update.service
   cleanup_legacy_update_timer

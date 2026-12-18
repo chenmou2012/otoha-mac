@@ -142,6 +142,43 @@ pub enum Commands {
         #[command(subcommand)]
         action: UpdateCmd,
     },
+    /// 统一部署或原子升级 Linux 便携程序包（供 install.sh、otohactl 与 Otoha Studio 共用）
+    #[command(visible_alias = "install-bundle")]
+    ApplyBundle {
+        /// 待部署的 `.tar.gz` 便携压缩包路径
+        #[arg(long)]
+        archive: Option<std::path::PathBuf>,
+        /// 已安全解压的暂存目录（用于新版自举委托）
+        #[arg(long, hide = true)]
+        staged_dir: Option<std::path::PathBuf>,
+        /// 目标版本号（如 0.5.0-rc.2）
+        #[arg(long)]
+        version: String,
+        /// 可选：强制校验归档 SHA-256（64 位十六进制）
+        #[arg(long)]
+        sha256: Option<String>,
+        /// 可选：强制校验归档字节大小
+        #[arg(long)]
+        size_bytes: Option<u64>,
+        /// 插件安装模式：auto（默认沿用已有清单或优先 system）| system | user
+        #[arg(long, default_value = "auto")]
+        mode: String,
+        /// GUI 桌面会话模式（系统插件提权优先调用 pkexec 唤起桌面认证框）
+        #[arg(long)]
+        gui: bool,
+        /// 首次安装或覆盖重装引导模式（无旧清单时允许全新落盘，提权拒绝自动回退 user_only）
+        #[arg(long)]
+        bootstrap: bool,
+        /// 升级完成后自动拉起新版 Otoha Studio
+        #[arg(long)]
+        relaunch_studio: bool,
+        /// 跳过后台守护进程重启与健康检查（供 install.sh 在模型就绪后统一启动）
+        #[arg(long)]
+        skip_service_restart: bool,
+        /// 覆盖命令软链暴露目录（默认 ~/.local/bin）
+        #[arg(long)]
+        bin_dir: Option<std::path::PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

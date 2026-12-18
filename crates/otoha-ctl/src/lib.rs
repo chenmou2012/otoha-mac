@@ -4,6 +4,7 @@
 
 pub mod cli;
 pub mod error;
+pub mod installer;
 pub mod ipc;
 pub mod notify;
 pub mod service;

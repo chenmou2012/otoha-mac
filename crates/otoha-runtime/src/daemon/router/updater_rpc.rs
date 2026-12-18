@@ -367,6 +367,42 @@ pub(super) fn handle_control_plane_message<W: Write + Send + 'static>(
             handle_updater_download_app(version, stream, shared, writer);
             true
         }
+        Message::UpdaterPrepareApp { version } => {
+            match shared.updater.prepare_staged_app_update(&version) {
+                Ok(prep) => {
+                    reply_writer(
+                        writer,
+                        &json!({
+                            "type": "updater_prepare_app",
+                            "ok": true,
+                            "version": prep.version,
+                            "archive_path": prep.archive_path,
+                            "sha256": prep.sha256,
+                            "size_bytes": prep.size_bytes,
+                        }),
+                    );
+                }
+                Err(e) => reply_writer(writer, &updater_err_json("updater_prepare_app", e)),
+            }
+            true
+        }
+        Message::UpdaterClearStagedApp { version } => {
+            match shared.updater.clear_staged_app_update(version.as_deref()) {
+                Ok(()) => {
+                    let snap = shared.updater.snapshot();
+                    reply_writer(
+                        writer,
+                        &json!({
+                            "type": "updater_clear_staged_app",
+                            "ok": true,
+                            "snapshot": snap,
+                        }),
+                    );
+                }
+                Err(e) => reply_writer(writer, &updater_err_json("updater_clear_staged_app", e)),
+            }
+            true
+        }
         Message::UpdaterApplyApp {
             version,
             relaunch_studio,

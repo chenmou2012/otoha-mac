@@ -3340,11 +3340,16 @@ name = "otoha-ctl"
 version = "0.5.0-rc.2"
 dependencies = [
  "anyhow",
+ "chrono",
  "clap",
+ "flate2",
  "libc",
  "otoha-protocol",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "uuid",
 ]
 
 [[package]]
@@ -3454,7 +3459,6 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "ed25519-dalek",
- "flate2",
  "futures-util",
  "libc",
  "otoha-protocol",
@@ -3467,7 +3471,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tar",
  "tokio",
  "uuid",
 ]

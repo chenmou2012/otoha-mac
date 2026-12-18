@@ -569,7 +569,14 @@ pub enum Message {
         #[serde(default)]
         stream: bool,
     },
-    /// 应用已暂存验签的 Linux 便携程序包（原子槽位切换 + 5 秒健康回滚）。
+    /// 二次核验已暂存的 Linux 便携程序包并返回供前台 `otohactl apply-bundle` 使用的已验签路径与校验值。
+    UpdaterPrepareApp { version: String },
+    /// 前台完成升级并通过健康检查后清除暂存升级包记录与缓存文件。
+    UpdaterClearStagedApp {
+        #[serde(default)]
+        version: Option<String>,
+    },
+    /// 旧版兼容消息：程序落盘与提权已收口至前台 `otohactl apply-bundle`。
     UpdaterApplyApp {
         version: String,
         #[serde(default)]

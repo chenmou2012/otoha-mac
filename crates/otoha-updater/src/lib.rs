@@ -24,7 +24,7 @@ mod tests;
 use self::{
     download::{build_http_client, download_verified_asset},
     error::UpdaterError,
-    platform::{apply_platform_app_update, can_auto_update_app, current_arch, current_os},
+    platform::{can_auto_update_app, current_arch, current_os},
     state::{
         UpdaterPersistedState, migrate_legacy_studio_updater_if_needed, mutate_persisted_state,
     },
@@ -102,6 +102,7 @@ pub struct CheckOutcome {
 
 /// 守护进程常驻更新服务（内建进程内进度广播与 6h 后台轮询状态）。
 pub struct UpdaterService {
+    #[allow(dead_code)]
     pub(crate) runtime_endpoint: String,
     pub(crate) config_store: Arc<ConfigStore>,
     pub(crate) state_path: PathBuf,
@@ -1169,14 +1170,25 @@ impl UpdaterService {
         }
         Ok(staged)
     }
+}
 
-    /// 对照已验签目录二次校验本地暂存程序包后执行 Linux 原子槽位升级与 5s 健康检查回滚。
-    pub fn apply_staged_app_update(&self, version: &str, relaunch_studio: bool) -> Result<String> {
+/// 经签名目录二次校验通过后返回给前台 `otohactl apply-bundle` 的暂存升级包信息。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PreparedAppUpdate {
+    pub version: String,
+    pub archive_path: String,
+    pub sha256: String,
+    pub size_bytes: u64,
+}
+
+impl UpdaterService {
+    /// 对照已验签目录二次校验本地暂存程序包，返回已验签路径与校验值供前台 `otohactl apply-bundle` 执行落盘与提权。
+    pub fn prepare_staged_app_update(&self, version: &str) -> Result<PreparedAppUpdate> {
         if !can_auto_update_app() {
             let msg = "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh";
             return Err(anyhow::Error::new(UpdaterError::unsupported(msg)));
         }
-        let (staged, auth_asset, telemetry) = {
+        let (staged, auth_asset) = {
             let g = self.inner.lock().unwrap();
             let staged = g.state.staged_app_update.clone().ok_or_else(|| {
                 anyhow::Error::new(UpdaterError::invalid_argument(
@@ -1204,7 +1216,7 @@ impl UpdaterService {
                     "已验签目录中缺少 {asset_key} 安装包校验信息"
                 )))
             })?;
-            (staged, asset, g.cfg.telemetry_enabled)
+            (staged, asset)
         };
         if staged.version != version {
             return Err(anyhow::Error::new(UpdaterError::invalid_argument(format!(
@@ -1224,23 +1236,51 @@ impl UpdaterService {
         }
         verify_file_sha256_and_size(&path_canon, &auth_asset.sha256, auth_asset.size_bytes)
             .context("执行安装前对照已验签目录二次校验 SHA-256 失败，已中止升级")?;
-        let msg = apply_platform_app_update(
-            &path_canon,
-            version,
-            &self.runtime_endpoint,
-            relaunch_studio,
-        )?;
-        let _ = std::fs::remove_file(&path_canon);
-        if let Ok(next_state) =
+
+        Ok(PreparedAppUpdate {
+            version: version.to_owned(),
+            archive_path: path_canon.to_string_lossy().into_owned(),
+            sha256: auth_asset.sha256,
+            size_bytes: auth_asset.size_bytes,
+        })
+    }
+
+    /// 前台完成升级并通过健康检查后，回收暂存目录中的升级压缩包并清空 `staged_app_update`。
+    pub fn clear_staged_app_update(&self, version: Option<&str>) -> Result<()> {
+        let (staged, telemetry) = {
+            let g = self.inner.lock().unwrap();
+            (g.state.staged_app_update.clone(), g.cfg.telemetry_enabled)
+        };
+        if let Some(st) = staged {
+            if let Some(target_ver) = version
+                && st.version != target_ver
+            {
+                return Ok(());
+            }
+            if let (Ok(cache_canon), Ok(path_canon)) = (
+                std::fs::canonicalize(&self.cache_dir),
+                std::fs::canonicalize(&st.path),
+            ) && path_canon.starts_with(&cache_canon)
+            {
+                let _ = std::fs::remove_file(&path_canon);
+            }
+        }
+        let next_state =
             mutate_persisted_state(&self.state_io_lock, &self.state_path, telemetry, |st| {
                 st.staged_app_update = None;
                 st.last_error = None;
-            })
-        {
-            let mut g = self.inner.lock().unwrap();
-            g.state = next_state;
-            g.last_error = None;
-        }
-        Ok(msg)
+            })?;
+        let mut g = self.inner.lock().unwrap();
+        g.state = next_state;
+        g.last_error = None;
+        Ok(())
+    }
+
+    /// 旧版兼容入口：守护进程受 `NoNewPrivileges=true` 沙箱约束不再直接执行提权落盘，请由前台 `otohactl apply-bundle` 执行。
+    pub fn apply_staged_app_update(&self, version: &str, _relaunch_studio: bool) -> Result<String> {
+        let _ = self.prepare_staged_app_update(version)?;
+        Err(anyhow::Error::new(UpdaterError::unsupported(
+            "后台守护进程不再直接执行提权升级，请使用新版 Otoha Studio、终端运行 otohactl update apply 或 install.sh 完成升级",
+        )))
     }
 }

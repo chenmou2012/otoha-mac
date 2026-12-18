@@ -1,11 +1,6 @@
-//! Linux 平台更新能力探测与程序升级派发（仅支持官方维护的 Linux 平台）。
+//! Linux 平台更新能力探测（仅支持官方维护的 Linux 平台）。
 //!
 //! 许可证：GPL-3.0-or-later
-
-#[cfg(not(target_os = "linux"))]
-use crate::error::UpdaterError;
-use anyhow::Result;
-use std::path::Path;
 
 /// 返回当前协议约定操作系统标识（Linux 官方维护版返回 `"linux"`）。
 pub fn current_os() -> &'static str {
@@ -45,26 +40,6 @@ pub fn can_auto_update_app() -> bool {
     #[cfg(not(target_os = "linux"))]
     {
         false
-    }
-}
-
-/// 应用已通过二次 SHA-256 核验的 Linux 便携升级压缩包（原子切换 `~/.otoha/current` + 5s 健康检查回滚）。
-pub fn apply_platform_app_update(
-    staged_path: &Path,
-    version: &str,
-    endpoint: &str,
-    relaunch_studio: bool,
-) -> Result<String> {
-    #[cfg(target_os = "linux")]
-    {
-        super::portable::apply_linux_portable_update(staged_path, version, endpoint, relaunch_studio)
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (staged_path, version, endpoint, relaunch_studio);
-        Err(anyhow::Error::new(UpdaterError::unsupported(
-            "当前操作系统暂不支持内建自动程序更新（仅官方维护的 Linux 平台支持）",
-        )))
     }
 }
 

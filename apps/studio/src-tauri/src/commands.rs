@@ -748,17 +748,103 @@ pub async fn download_app_update(app: AppHandle, version: String) -> Result<Valu
     }
 }
 
+fn locate_otohactl_for_apply() -> std::path::PathBuf {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let sibling = dir.join("otohactl");
+        if sibling.is_file() {
+            return sibling;
+        }
+    }
+    if let Ok(home) = std::env::var("OTOHA_HOME")
+        && !home.trim().is_empty()
+    {
+        let cand = std::path::PathBuf::from(home.trim()).join("current/bin/otohactl");
+        if cand.is_file() {
+            return cand;
+        }
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+    {
+        let cand = std::path::PathBuf::from(&home).join(".otoha/current/bin/otohactl");
+        if cand.is_file() {
+            return cand;
+        }
+    }
+    std::path::PathBuf::from("otohactl")
+}
+
 #[tauri::command]
 pub async fn apply_app_update(app: AppHandle, version: String) -> Result<Value, String> {
-    let res = rpc_ok(
+    // 1. 让具备网络与签名目录的 otoha-runtime 对照已验签目录二次校验暂存包路径与 SHA-256
+    let prepared = rpc_ok(
         json!({
-            "type": "updater_apply_app",
+            "type": "updater_prepare_app",
             "version": version,
-            "relaunch_studio": true,
         }),
-        Duration::from_secs(300),
+        RPC_SHORT,
     )
     .await?;
+
+    let archive_path = prepared["archive_path"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "后台守护进程未返回有效的暂存升级包路径".to_owned())?
+        .to_owned();
+    let sha256 = prepared["sha256"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "后台守护进程未返回升级包 SHA-256 校验值".to_owned())?
+        .to_owned();
+    let size_bytes = prepared["size_bytes"]
+        .as_u64()
+        .ok_or_else(|| "后台守护进程未返回升级包字节大小".to_owned())?;
+
+    // 2. 在 Studio 自身桌面 GUI 会话进程中调用无网络前台执行器 `otohactl apply-bundle --gui`
+    //    （绕开 otoha-worker.service 的 NoNewPrivileges=true 沙箱，使 KDE/GNOME Polkit 正常弹出一次授权框）
+    let ver_for_apply = version.clone();
+    let res = tokio::task::spawn_blocking(move || -> Result<Value, String> {
+        let ctl_bin = locate_otohactl_for_apply();
+        let output = std::process::Command::new(&ctl_bin)
+            .args([
+                "--json",
+                "apply-bundle",
+                "--archive",
+                &archive_path,
+                "--version",
+                &ver_for_apply,
+                "--sha256",
+                &sha256,
+                "--size-bytes",
+                &size_bytes.to_string(),
+                "--gui",
+                "--relaunch-studio",
+            ])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .map_err(|e| format!("调用 {} 执行升级失败：{e}", ctl_bin.display()))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if let Ok(val) = serde_json::from_str::<Value>(&stdout) {
+            if output.status.success() && val["ok"].as_bool() == Some(true) {
+                return Ok(val);
+            }
+            if let Some(err) = val["error"].as_str() {
+                return Err(err.to_owned());
+            }
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        if !stderr.is_empty() {
+            Err(stderr)
+        } else {
+            Err(format!("升级执行器退出异常（{}）", output.status))
+        }
+    })
+    .await
+    .map_err(|e| format!("等待升级任务异常：{e}"))??;
+
     let app_exit = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(300)).await;

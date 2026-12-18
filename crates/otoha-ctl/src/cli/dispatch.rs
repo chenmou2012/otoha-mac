@@ -120,6 +120,54 @@ pub fn dispatch(cli: Cli) -> CtlResult<()> {
         Commands::Learning { action } => handle_learning(&ep, mode, action),
         Commands::Trace { action } => handle_trace(&ep, mode, action),
         Commands::Update { action } => handle_update(&ep, mode, action),
+        Commands::ApplyBundle {
+            archive,
+            staged_dir,
+            version,
+            sha256,
+            size_bytes,
+            mode: install_mode,
+            gui,
+            bootstrap,
+            relaunch_studio,
+            skip_service_restart,
+            bin_dir,
+        } => {
+            let mode_pref = match install_mode.trim().to_ascii_lowercase().as_str() {
+                "auto" => crate::installer::InstallModePref::Auto,
+                "system" | "system_addon" => crate::installer::InstallModePref::System,
+                "user" | "user_only" => crate::installer::InstallModePref::User,
+                other => {
+                    return Err(CtlError::invalid_argument(format!(
+                        "不支持的安装模式：{other}（仅支持 auto | system | user）"
+                    )));
+                }
+            };
+            let opts = crate::installer::ApplyBundleOptions {
+                archive_path: archive,
+                staged_dir,
+                version,
+                expected_sha256: sha256,
+                expected_size_bytes: size_bytes,
+                mode: mode_pref,
+                gui,
+                bootstrap,
+                relaunch_studio,
+                skip_service_restart,
+                endpoint: ep,
+                bin_dir,
+            };
+            let outcome = crate::installer::apply_linux_bundle(&opts)
+                .map_err(|e| CtlError::internal(format!("{e:#}")))?;
+            let val = json!({
+                "ok": true,
+                "version": outcome.version,
+                "message": outcome.message,
+                "outcome": outcome,
+            });
+            emit_result(mode, &val, val["message"].as_str());
+            Ok(())
+        }
     }
 }
 
@@ -1079,15 +1127,46 @@ fn handle_update(ep: &str, mode: OutputMode, action: UpdateCmd) -> CtlResult<()>
                         )
                     })?
             };
-            let val = call_rpc(
+            // 1. 请求后台守护进程对照已验签目录二次校验暂存包路径与 SHA-256
+            let prepared = call_rpc(
                 ep,
                 &json!({
-                    "type": "updater_apply_app",
+                    "type": "updater_prepare_app",
                     "version": ver,
-                    "relaunch_studio": relaunch_studio,
                 }),
-                RPC_MEDIUM,
+                RPC_SHORT,
             )?;
+            let archive_path = prepared["archive_path"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(std::path::PathBuf::from)
+                .ok_or_else(|| CtlError::internal("守护进程未返回有效的升级包路径"))?;
+            let expected_sha256 = prepared["sha256"].as_str().map(str::to_owned);
+            let expected_size_bytes = prepared["size_bytes"].as_u64();
+
+            // 2. 在当前前台用户会话（TTY/GUI）执行统一落盘、单次提权、切换与 5 秒健康回滚
+            let opts = crate::installer::ApplyBundleOptions {
+                archive_path: Some(archive_path),
+                staged_dir: None,
+                version: ver,
+                expected_sha256,
+                expected_size_bytes,
+                mode: crate::installer::InstallModePref::Auto,
+                gui: false,
+                bootstrap: false,
+                relaunch_studio,
+                skip_service_restart: false,
+                endpoint: ep.to_owned(),
+                bin_dir: None,
+            };
+            let outcome = crate::installer::apply_linux_bundle(&opts)
+                .map_err(|e| CtlError::internal(format!("{e:#}")))?;
+            let val = json!({
+                "ok": true,
+                "version": outcome.version,
+                "message": outcome.message,
+                "outcome": outcome,
+            });
             emit_result(mode, &val, val["message"].as_str());
             Ok(())
         }

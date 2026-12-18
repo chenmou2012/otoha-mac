@@ -2,7 +2,7 @@
 /** Otoha Studio 主壳层：组合侧栏、顶栏、状态横幅、Ctrl+K 命令面板与各功能页。 */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { CheckCircle2, Moon, PanelLeftClose, PanelLeftOpen, RotateCw, Search, Sun } from "lucide-vue-next";
+import { AlertCircle, CheckCircle2, Moon, PanelLeftClose, PanelLeftOpen, RotateCw, Search, Sun } from "lucide-vue-next";
 import { isApiAvailable, isTauriEnv } from "./composables/useApi";
 import { useTheme } from "./composables/useTheme";
 import { useDashboardLayout } from "./composables/useDashboardLayout";
@@ -56,6 +56,7 @@ const saving = computed({
   },
 });
 const toastMessage = ref<string | null>(null);
+const toastLevel = ref<"success" | "error">("success");
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -64,12 +65,18 @@ let unlistenUpdater: UnlistenFn | null = null;
 let unlistenProgress: UnlistenFn | null = null;
 let unlistenOpenTab: UnlistenFn | null = null;
 
-function notify(msg: string) {
+function notify(msg: string, level?: "success" | "error") {
+  const resolvedLevel =
+    level ?? (/(失败|错误|拒绝|取消|超时|无法|异常|未找到)/.test(msg) ? "error" : "success");
+  toastLevel.value = resolvedLevel;
   toastMessage.value = msg;
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastMessage.value = null;
-  }, 2600);
+  toastTimer = setTimeout(
+    () => {
+      toastMessage.value = null;
+    },
+    resolvedLevel === "error" ? 4500 : 2600,
+  );
 }
 
 const runtime = useRuntimeStore(notify, saving, () => {
@@ -769,10 +776,15 @@ onBeforeUnmount(() => {
     <Transition name="fluent-toast">
       <div
         v-if="toastMessage"
-        class="fixed bottom-5 right-6 z-50 flex items-center gap-2 rounded-[8px] border border-border-strong bg-bg-elevated px-3.5 py-2.5 text-xs font-medium text-text"
+        class="fixed bottom-5 right-6 z-50 flex max-w-md items-center gap-2 rounded-[8px] border bg-bg-elevated px-3.5 py-2.5 text-xs font-medium text-text"
+        :class="toastLevel === 'error' ? 'border-danger/40' : 'border-border-strong'"
         style="box-shadow: var(--shadow-dropdown)"
       >
-        <CheckCircle2 class="h-3.5 w-3.5 shrink-0 text-primary" />
+        <AlertCircle
+          v-if="toastLevel === 'error'"
+          class="h-3.5 w-3.5 shrink-0 text-danger"
+        />
+        <CheckCircle2 v-else class="h-3.5 w-3.5 shrink-0 text-primary" />
         <span>{{ toastMessage }}</span>
       </div>
     </Transition>
