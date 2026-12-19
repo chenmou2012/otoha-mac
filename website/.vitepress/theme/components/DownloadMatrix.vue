@@ -1,35 +1,33 @@
 <script setup lang="ts">
 /**
- * 跨平台下载中心组件：
- * - 默认激活 Linux · Tier 1，彻底将 Linux / Windows / macOS 分轨展示并诚实标注支持分级；
- * - Windows · Tier 2 与 macOS · Tier 3 显式呈现边界说明与维护者认领按钮；
- * - SHA-256 与 OpenPGP 双密钥核验折叠收纳。
+ * 下载中心组件：
+ * - 聚焦官方维护的 Linux（Fcitx5）便携安装命令与源码构建入口；
+ * - 折叠区展示当前正式版 Linux 便携包 SHA-256、镜像直链与 OpenPGP 双密钥指纹。
  * 许可证：GPL-3.0-or-later
  */
 
 import {
-  AlertTriangle,
   Check,
   ChevronRight,
   Copy,
   Download,
   ExternalLink,
-  GitPullRequest,
   ShieldCheck,
   Terminal,
 } from "lucide-vue-next";
 import { onMounted, ref } from "vue";
-import { buildMaintainerIssueUrl, GITHUB_REPO_URL } from "../../../data/platforms";
 import { formatFingerprint, formatMiB, releases } from "../../../data/releases";
 
-type PlatformTab = "linux" | "windows" | "macos" | "source";
+type DownloadTab = "linux" | "source";
 type InstallVariant = "standard" | "nosudo" | "offline";
 
-const activeTab = ref<PlatformTab>("linux");
+const activeTab = ref<DownloadTab>("linux");
 const activeVariant = ref<InstallVariant>("standard");
 const copiedKey = ref<string>("");
 
 const installScriptUrl = `${releases.r2_mirror_base}/install.sh`;
+const linuxAsset = releases.app.linux;
+const linuxVerifyCmd = linuxAsset ? `sha256sum ${linuxAsset.filename}` : "";
 
 const installGuides: Record<
   InstallVariant,
@@ -38,13 +36,13 @@ const installGuides: Record<
   standard: {
     label: "默认安装（推荐）",
     summary:
-      "适用于 Ubuntu 24.04+、Debian 13+、Fedora 40+、Arch / Manjaro、openSUSE 等主流 x86_64 发行版；自带纯 Rust 原生推理引擎与基础模型，装完即用。",
+      "适用于 Ubuntu 24.04+、Debian 13+、Fedora 40+、Arch / Manjaro、openSUSE 等主流 x86_64 发行版；自带纯 Rust 原生推理引擎、默认模型与 Fcitx5 插件。",
     command: `curl -fsSL ${installScriptUrl} | sh`,
   },
   nosudo: {
     label: "无 root / 不可变系统",
     summary:
-      "全程不调用 sudo，适配 Fedora Silverblue / Bazzite / SteamOS / NixOS；Fcitx5 插件放于 ~/.otoha/fcitx5 并写入 environment.d，注销重登一次生效。",
+      "全程不调用 sudo，适配 Fedora Silverblue / Bazzite / SteamOS / NixOS；插件写入 ~/.otoha/fcitx5 并配置 environment.d，注销重登一次生效。",
     command: `curl -fsSL ${installScriptUrl} | sh -s -- --no-sudo`,
   },
   offline: {
@@ -57,7 +55,7 @@ const installGuides: Record<
 function syncTabFromHash() {
   if (typeof window === "undefined") return;
   const h = window.location.hash.replace("#", "").toLowerCase();
-  if (h === "linux" || h === "windows" || h === "macos" || h === "source") {
+  if (h === "linux" || h === "source") {
     activeTab.value = h;
   }
 }
@@ -77,17 +75,12 @@ async function copyText(key: string, text: string) {
     // 浏览器剪贴板受限时静默忽略
   }
 }
-
-const win = releases.app.windows;
-const psVerifyCmd = win ? `Get-FileHash .\\${win.filename} -Algorithm SHA256` : "";
-const winMaintainerUrl = buildMaintainerIssueUrl("windows");
-const macMaintainerUrl = buildMaintainerIssueUrl("macos");
 </script>
 
 <template>
   <div class="dl-root">
-    <!-- 四轨平台切换（默认 Linux Tier 1） -->
-    <div class="dl-tabs" role="tablist" aria-label="选择操作系统平台">
+    <!-- 双轨切换：Linux 便携安装 / 从源码构建 -->
+    <div class="dl-tabs" role="tablist" aria-label="选择获取方式">
       <button
         type="button"
         role="tab"
@@ -96,30 +89,7 @@ const macMaintainerUrl = buildMaintainerIssueUrl("macos");
         :class="{ 'is-active': activeTab === 'linux' }"
         @click="activeTab = 'linux'"
       >
-        <span>Linux</span>
-        <span class="dl-tier-dot is-t1 otoha-num">Tier 1</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === 'windows'"
-        class="dl-tab"
-        :class="{ 'is-active': activeTab === 'windows' }"
-        @click="activeTab = 'windows'"
-      >
-        <span>Windows</span>
-        <span class="dl-tier-dot is-t2 otoha-num">Tier 2</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === 'macos'"
-        class="dl-tab"
-        :class="{ 'is-active': activeTab === 'macos' }"
-        @click="activeTab = 'macos'"
-      >
-        <span>macOS</span>
-        <span class="dl-tier-dot is-t3 otoha-num">Tier 3</span>
+        <span>Linux（Fcitx5）</span>
       </button>
       <button
         type="button"
@@ -129,16 +99,16 @@ const macMaintainerUrl = buildMaintainerIssueUrl("macos");
         :class="{ 'is-active': activeTab === 'source' }"
         @click="activeTab = 'source'"
       >
-        <span>源码构建</span>
+        <span>从源码构建</span>
       </button>
     </div>
 
-    <!-- Linux · Tier 1 面板 -->
+    <!-- Linux 便携安装面板 -->
     <div v-if="activeTab === 'linux'" id="linux" class="dl-panel is-linux">
       <div class="dl-panel-head">
         <div class="dl-title-wrap">
-          <span class="dl-tier-pill is-t1 otoha-num">Tier 1 · 主力平台</span>
-          <h3 class="dl-title">Linux（Fcitx5 原生插件 · 一键部署）</h3>
+          <h3 class="dl-title">Otoha v{{ releases.app.version }} · Linux x86_64 便携包</h3>
+          <span v-if="linuxAsset" class="dl-size-pill otoha-num">{{ formatMiB(linuxAsset.size_bytes) }}</span>
         </div>
         <div class="dl-distro-pills" role="tablist" aria-label="选择安装方式">
           <button
@@ -179,160 +149,38 @@ const macMaintainerUrl = buildMaintainerIssueUrl("macos");
         <pre class="dl-script-pre"><code class="otoha-num">{{ installGuides[activeVariant].command }}</code></pre>
       </div>
 
-      <ul class="dl-feature-strip">
-        <li>Wayland / X11 原生极光候选面板</li>
-        <li>环绕文本前文消歧</li>
-        <li>systemd --user 托管与原子槽位回滚</li>
-        <li>可与 fcitx5-rime 共存</li>
-      </ul>
-
-      <p class="dl-footnote">
-        脚本会自动校验哈希、部署内置模型与用户级服务；装完在 Fcitx5 配置中添加「Otoha（音羽）」即可打字。详细步骤见 <a href="/guide/install-linux">Linux 安装指南</a>，分级政策见 <a href="/guide/platform-support">平台支持分级</a>。
-      </p>
-    </div>
-
-    <!-- Windows · Tier 2 面板 -->
-    <div v-else-if="activeTab === 'windows'" id="windows" class="dl-panel is-windows">
-      <div class="dl-notice is-warning">
-        <AlertTriangle :size="16" :stroke-width="2" class="dl-notice-icon" />
-        <div class="dl-notice-body">
-          <strong>Windows 当前为 Tier 2 次级支持 · 正在招募平台维护者：</strong>
-          <span>
-            不保证所有环境开箱即用，当前发版重心聚焦 Linux（Fcitx5），核心引擎与
-            <code>otoha-session</code> 已跨平台共享，欢迎熟悉 TSF / C++ / Inno Setup 的开发者认领维护。
-          </span>
-        </div>
-      </div>
-
-      <div class="dl-panel-head">
-        <div class="dl-title-wrap">
-          <span class="dl-tier-pill is-t2 otoha-num">Tier 2 · 社区维护</span>
-          <h3 class="dl-title">
-            {{ win ? `Otoha ${releases.app.version}（Windows 64 位安装包）` : `Otoha ${releases.app.version} · Windows 暂未提供预编译安装包` }}
-          </h3>
-        </div>
-        <span v-if="win" class="dl-size-pill otoha-num">{{ formatMiB(win.size_bytes) }}</span>
-      </div>
-
-      <p v-if="win" class="dl-desc">
-        基于独立命名空间的 Weasel TSF 前端（5 组独立 COM GUID 与独立注册表路径），可与官方小狼毫互不干扰共存；内置纯 Rust 推理守护进程与基础模型。
-      </p>
-      <p v-else class="dl-desc">
-        本版本（{{ releases.app.version }}）未构建 Windows 预编译包；仓库保留独立命名空间的 Weasel TSF 前端源码（<code>frontends/windows-weasel/</code>），历史归档安装包可在 GitHub Releases 中获取，或按文档自行从源码编译。
-      </p>
-
-      <div class="dl-actions">
-        <template v-if="win">
-          <a
-            v-if="win.mirrors[0]"
-            :href="win.mirrors[0].url"
-            class="dl-btn is-primary"
-            rel="noopener noreferrer"
-          >
-            <Download :size="16" :stroke-width="2" />
-            <span>下载安装包（Cloudflare R2）</span>
-          </a>
-          <a
-            v-if="win.mirrors[1]"
-            :href="win.mirrors[1].url"
-            class="dl-btn is-secondary"
-            rel="noopener noreferrer"
-          >
-            <span>GitHub 备用镜像</span>
-          </a>
-        </template>
-        <template v-else>
-          <a
-            :href="`${GITHUB_REPO_URL}/releases`"
-            class="dl-btn is-primary"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Download :size="16" :stroke-width="2" />
-            <span>查看 GitHub 历史归档版本</span>
-            <ExternalLink :size="13" :stroke-width="1.9" />
-          </a>
-          <a
-            :href="`${GITHUB_REPO_URL}/tree/main/frontends/windows-weasel`"
-            class="dl-btn is-secondary"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>查看 Windows 前端源码</span>
-            <ExternalLink :size="14" :stroke-width="1.8" />
-          </a>
-        </template>
+      <div v-if="linuxAsset" class="dl-actions">
         <a
-          :href="winMaintainerUrl"
-          class="dl-btn is-amber"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <GitPullRequest :size="15" :stroke-width="2" />
-          <span>认领 Windows 维护</span>
-          <ExternalLink :size="13" :stroke-width="1.9" />
-        </a>
-      </div>
-
-      <p class="dl-footnote">
-        详细安装、小狼毫隔离明细与卸载方式见 <a href="/guide/install-windows">Windows 安装与卸载指南</a>。
-      </p>
-    </div>
-
-    <!-- macOS · Tier 3 面板 -->
-    <div v-else-if="activeTab === 'macos'" id="macos" class="dl-panel is-macos">
-      <div class="dl-notice is-neutral">
-        <AlertTriangle :size="16" :stroke-width="2" class="dl-notice-icon" />
-        <div class="dl-notice-body">
-          <strong>macOS 当前为 Tier 3 实验占位 · 急需平台维护者：</strong>
-          <span>
-            仓库仅包含实验性 Swift InputMethodKit 源码骨架（<code>frontends/macos/</code>），目前连能否顺利编译或跑起来都未验证，暂不向普通用户提供预编译安装包。
-          </span>
-        </div>
-      </div>
-
-      <div class="dl-panel-head">
-        <div class="dl-title-wrap">
-          <span class="dl-tier-pill is-t3 otoha-num">Tier 3 · 未验证可运行</span>
-          <h3 class="dl-title">macOS 原生前端招募维护者</h3>
-        </div>
-      </div>
-
-      <p class="dl-desc">
-        纯 Rust SIMD 推理内核（<code>otoha-runtime</code>，已支持 ARM64 NEON）与跨平台会话状态机（<code>otoha-session</code>，纯 std + C99 ABI）已经就绪。维护者无需重写拼音切分或神经推理，只需专注 Swift / InputMethodKit 前端适配、候选窗绘制与安装包签名公证。
-      </p>
-
-      <div class="dl-actions">
-        <a
-          :href="macMaintainerUrl"
+          v-if="linuxAsset.mirrors[0]"
+          :href="linuxAsset.mirrors[0].url"
           class="dl-btn is-primary"
-          target="_blank"
           rel="noopener noreferrer"
         >
-          <GitPullRequest :size="15" :stroke-width="2" />
-          <span>认领 macOS 维护</span>
-          <ExternalLink :size="13" :stroke-width="1.9" />
+          <Download :size="15" :stroke-width="2" />
+          <span>手动下载便携包（Cloudflare R2）</span>
         </a>
         <a
-          :href="`${GITHUB_REPO_URL}/tree/main/frontends/macos`"
+          v-if="linuxAsset.mirrors[1]"
+          :href="linuxAsset.mirrors[1].url"
           class="dl-btn is-secondary"
           target="_blank"
           rel="noopener noreferrer"
         >
-          <span>查看 frontends/macos 源码</span>
-          <ExternalLink :size="14" :stroke-width="1.8" />
-        </a>
-        <a href="/guide/platform-support#macos-tier-3" class="dl-btn is-secondary">
-          <span>查看 macOS 接入清单</span>
+          <span>GitHub Releases 镜像</span>
+          <ExternalLink :size="13" :stroke-width="1.9" />
         </a>
       </div>
+
+      <p class="dl-footnote">
+        脚本会自动校验 SHA-256、部署内置模型与用户级服务；详细步骤见 <a href="/guide/install-linux">Linux 安装指南</a>。需要 macOS（社区持续推进中）或 Windows 历史源码骨架，请查看 <a href="/guide/platform-support">平台支持与社区共建</a>。
+      </p>
     </div>
 
     <!-- 源码构建面板 -->
     <div v-else id="source" class="dl-panel">
       <h3 class="dl-title">从开源仓库自行构建</h3>
       <p class="dl-desc">
-        适用于小众 Linux 发行版、希望自行审查零网络依赖树并本地编译的开发者。完整构建命令与 CI 审计脚本见构建指南。
+        适用于 ARM64 / 小众发行版、希望自行审计 8-Crate 零网络依赖并本地编译的开发者，以及 macOS 社区构建用户。
       </p>
       <div class="dl-actions">
         <a href="/spec/building-from-source" class="dl-btn is-primary">
@@ -359,28 +207,28 @@ const macMaintainerUrl = buildMaintainerIssueUrl("macos");
       </summary>
 
       <div class="dl-verify-body">
-        <div v-if="win" class="dl-verify-box">
+        <div v-if="linuxAsset" class="dl-verify-box">
           <div class="dl-verify-row">
-            <span class="dl-verify-label">Windows SHA-256</span>
-            <code class="dl-hash otoha-num">{{ win.sha256 }}</code>
-            <button type="button" class="dl-copy-btn" @click="copyText('win-sha', win.sha256)">
-              <Check v-if="copiedKey === 'win-sha'" :size="13" />
+            <span class="dl-verify-label">Linux SHA-256</span>
+            <code class="dl-hash otoha-num">{{ linuxAsset.sha256 }}</code>
+            <button type="button" class="dl-copy-btn" @click="copyText('linux-sha', linuxAsset.sha256)">
+              <Check v-if="copiedKey === 'linux-sha'" :size="13" />
               <Copy v-else :size="13" />
-              <span>{{ copiedKey === "win-sha" ? "已复制" : "复制" }}</span>
+              <span>{{ copiedKey === "linux-sha" ? "已复制" : "复制" }}</span>
             </button>
           </div>
           <div class="dl-verify-row">
-            <span class="dl-verify-label">PowerShell 校验</span>
-            <code class="dl-hash otoha-num">{{ psVerifyCmd }}</code>
-            <button type="button" class="dl-copy-btn" @click="copyText('win-ps', psVerifyCmd)">
-              <Check v-if="copiedKey === 'win-ps'" :size="13" />
+            <span class="dl-verify-label">终端核验命令</span>
+            <code class="dl-hash otoha-num">{{ linuxVerifyCmd }}</code>
+            <button type="button" class="dl-copy-btn" @click="copyText('linux-cmd', linuxVerifyCmd)">
+              <Check v-if="copiedKey === 'linux-cmd'" :size="13" />
               <Copy v-else :size="13" />
-              <span>{{ copiedKey === "win-ps" ? "已复制" : "复制" }}</span>
+              <span>{{ copiedKey === "linux-cmd" ? "已复制" : "复制" }}</span>
             </button>
           </div>
           <div class="dl-verify-meta">
-            <span>精确体积：<strong class="otoha-num">{{ win.size_bytes.toLocaleString("zh-CN") }}</strong> 字节</span>
-            <a :href="win.sha256_url" rel="noopener noreferrer">下载 .sha256 文件</a>
+            <span>精确体积：<strong class="otoha-num">{{ linuxAsset.size_bytes.toLocaleString("zh-CN") }}</strong> 字节</span>
+            <a :href="`${releases.r2_mirror_base}/releases/v${releases.app.version}/${linuxAsset.filename}.sha256`" rel="noopener noreferrer">下载 .sha256 文件</a>
             <a href="https://github.com/sakura-madoromi/otoha-ime/blob/main/packaging/otoha-release-keys.json" target="_blank" rel="noopener noreferrer">查看官方 OpenPGP 公钥环</a>
             <a href="/security/verification">独立 GPG 验签教程</a>
           </div>

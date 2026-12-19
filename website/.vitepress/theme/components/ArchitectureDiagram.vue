@@ -14,7 +14,7 @@
       role="img"
       aria-label="Otoha 物理断网输入链路与独立控制面示意"
     >
-      <!-- 6-Crate 零网络域外框（轻虚线） -->
+      <!-- 8-Crate 零网络域外框（轻虚线） -->
       <rect
         x="1"
         y="1"
@@ -24,14 +24,14 @@
         class="sch-offline-frame"
       />
       <text x="14" y="21" class="sch-zone-label is-accent">
-        编译期零网络依赖层 · CI 审计 6 个核心与客户端 Crate
+        编译期零网络依赖层 · CI 审计 8 个核心与客户端 Crate
       </text>
 
       <!-- 节点 1：平台前端 -->
       <rect x="14" y="36" width="136" height="90" rx="5" class="sch-box" />
       <text x="26" y="56" class="sch-box-title">Linux 原生前端</text>
-      <text x="26" y="76" class="sch-mono">Fcitx5 (Tier 1)</text>
-      <text x="26" y="94" class="sch-sub">环绕文本 · 极光面板</text>
+      <text x="26" y="76" class="sch-mono">Fcitx5 · Fluent 2</text>
+      <text x="26" y="94" class="sch-sub">环绕文本 · 原生候选框</text>
       <text x="26" y="112" class="sch-mono is-muted">Unix Socket</text>
 
       <!-- 箭头 1 -->
@@ -71,7 +71,7 @@
       <rect x="302" y="160" width="237" height="74" rx="6" class="sch-box" />
       <text x="315" y="181" class="sch-mono sch-box-title">otoha-updater (Opt-in)</text>
       <text x="315" y="200" class="sch-sub">唯一隔离联网库 · 内置 6h 轮询</text>
-      <text x="315" y="218" class="sch-sub">Ed25519 + OpenPGP 双签验包</text>
+      <text x="315" y="218" class="sch-sub">OpenPGP 签名验包与回滚</text>
     </svg>
   </figure>
 </template>

@@ -33,7 +33,7 @@ description: "Otoha 音羽输入法的受支持版本周期、物理零网络边
    - 纯推理内核 `otoha-rt`、共享会话状态机 `otoha-session`（纯 `std`）、候选框渲染器 `otoha-ui-renderer`、本地存储 `otoha-storage`、IPC 协议 `otoha-protocol`、服务控制库 `otoha-svc`、命令行壳 `otoha-ctl`、图形控制面板 `otoha-studio` 以及所有 C++ 输入法前端不得包含 HTTP/TLS 或更新器网络依赖（CI 通过 `./tools/check-release-consistency.sh --check-zero-net` 对全部 8 个 crate 执行 `cargo tree` 强制审计，并额外禁止 `otoha-svc` / `otoha-studio` 直接链接 `pgp`）。
 3. 独立隔离的 `otoha-updater` 按需联网与防越权升级安全阀
    - 全仓唯一包含 HTTPS/TLS 的模块是独立隔离库 `crates/otoha-updater/`，由 `otoha-runtime` 守护进程统一装配并在受控后台任务中运行，永不接触按键流、推理引擎实例、上下文缓存或本地习惯库。首次使用未获得用户明确同意前不会发出任何网络请求。
-   - 更新目录与公告必须通过编译期内置在 `otoha-runtime`（`otoha-updater`）中公钥的离线 OpenPGP（GPG）或 Ed25519 验签，以及单调递增的 `catalog_seq` 防回放检查；下载的 `.omp` / `.olp` / `.orp` 与程序便携归档必须同时校验精确 `size_bytes` 和 `SHA-256`。
+   - 更新目录与公告必须通过编译期内置在 `otoha-runtime`（`otoha-updater`）中公钥的离线 OpenPGP（GPG）验签，以及单调递增的 `catalog_seq` 防回放检查；下载的 `.omp` / `.olp` / `.orp` 与程序便携归档必须同时校验精确 `size_bytes` 和 `SHA-256`。
    - 匿名活跃统计默认关闭。开启后每 UTC 日至多上报 1 次固定 6 字段载荷（可随时重置的随机 UUIDv4、系统、架构、版本号、模型 ID、通道），服务端（`services/update-server/`）不读取也不落盘客户端 IP。
    - Linux 应用本体自动升级受运行期安全阀严格保护：仅当 `$OTOHA_HOME/install-manifest.json` 存在且当前 `otoha-runtime` 真实可执行路径（`canonicalize` 后）位于 `$OTOHA_HOME` 内时才允许自动下载并调用 `otohactl apply-bundle` 原子切换；从源码编译安装或非便携路径部署时自动关闭应用自更新，防止误覆盖外部文件。
 4. `.omp` / `.olp` / `.orp` 安全解包与沙箱隔离

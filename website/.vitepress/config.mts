@@ -35,7 +35,7 @@ export default defineConfig({
       {
         property: "og:description",
         content:
-          "Linux Tier 1 主力 · 纯 Rust 原生 SIMD 本地上下文整句模型，推理进程物理断网，代码 GPL-3.0 与神经权重 Apache-2.0 分层开源。",
+          "面向 Linux（Fcitx5）的纯 Rust 原生 SIMD 本地上下文整句输入法，8-Crate 编译期零网络审计，代码 GPL-3.0 与神经权重 Apache-2.0 分层开源。",
       },
     ],
     ["meta", { property: "og:url", content: SITE_URL }],
@@ -64,8 +64,7 @@ export default defineConfig({
     siteTitle: "Otoha 音羽",
 
     nav: [
-      { text: "指南", link: "/guide/getting-started", activeMatch: "^/guide/(?!platform-support)" },
-      { text: "平台与共建", link: "/guide/platform-support", activeMatch: "^/guide/platform-support" },
+      { text: "指南", link: "/guide/getting-started", activeMatch: "^/guide/" },
       { text: "下载", link: "/download", activeMatch: "^/download" },
       { text: "模型与评测", link: "/models/benchmarks", activeMatch: "^/models/" },
       { text: "开发者", link: "/spec/architecture", activeMatch: "^/(spec|security)/" },
@@ -98,8 +97,7 @@ export default defineConfig({
           text: "入门教程",
           items: [
             { text: "快速上手", link: "/guide/getting-started" },
-            { text: "Linux（Fcitx5 · Tier 1）安装", link: "/guide/install-linux" },
-            { text: "Windows（Tier 2）安装与卸载", link: "/guide/install-windows" },
+            { text: "Linux（Fcitx5）安装", link: "/guide/install-linux" },
           ],
         },
         {
@@ -114,8 +112,8 @@ export default defineConfig({
           text: "概念与说明",
           items: [
             { text: "核心概念与工作原理", link: "/guide/how-it-works" },
-            { text: "平台支持分级与维护者招募", link: "/guide/platform-support" },
-            { text: "物理断网、隐私模式与诊断采集", link: "/security/privacy-architecture" },
+            { text: "平台支持与社区共建", link: "/guide/platform-support" },
+            { text: "隐私边界与诊断采集", link: "/security/privacy-architecture" },
             { text: "独立核验 SHA-256 与 GPG 签名", link: "/security/verification" },
           ],
         },
@@ -159,7 +157,7 @@ export default defineConfig({
         {
           text: "安全与隐私",
           items: [
-            { text: "物理断网、隐私模式与诊断采集", link: "/security/privacy-architecture" },
+            { text: "隐私边界与诊断采集", link: "/security/privacy-architecture" },
             { text: "独立核验 SHA-256 与 GPG 签名", link: "/security/verification" },
             { text: "安全策略与漏洞披露", link: "/security/policy" },
           ],

@@ -1,8 +1,8 @@
 ---
 layout: page
-title: Otoha 音羽输入法 · Linux Tier 1 本地上下文神经整句输入法
+title: Otoha 音羽输入法 · 本地上下文神经整句输入法
 titleTemplate: false
-description: 为 Linux 桌面打造的本地上下文感知中文神经整句输入法：纯 Rust Native SIMD 推理、推理进程物理断网、OMP v2 + OLP + ORP 模块化生态。
+description: 面向 Linux（Fcitx5）的本地上下文中文神经整句输入法：纯 Rust Native SIMD 推理、8-Crate 编译期零网络审计、OMP v2.0 + OLP/ORP 与 AI Agent SAE 定制。
 ---
 
 <HomeLanding />

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
- * 跨平台支持分级台账（Linux Tier 1 / Windows Tier 2 / macOS Tier 3）与维护者认领入口。
- * 采用无套娃卡片的细分隔线行式排版，供首页与 /guide/platform-support 共用。
+ * 跨平台维护状态台账与社区认领入口（供 /guide/platform-support 使用）。
  * 许可证：GPL-3.0-or-later
  */
 
@@ -11,15 +10,6 @@ import {
   PLATFORM_TIERS,
   SHARED_CORE_ADVANTAGE,
 } from "../../../data/platforms";
-
-withDefaults(
-  defineProps<{
-    compact?: boolean;
-  }>(),
-  {
-    compact: false,
-  },
-);
 
 function isExternal(href: string): boolean {
   return href.startsWith("http://") || href.startsWith("https://");
@@ -44,16 +34,16 @@ function isExternal(href: string): boolean {
           <div class="ledger-name-line">
             <h3 class="ledger-title">{{ tier.name }}</h3>
             <span class="ledger-tier otoha-num" :class="`is-${tier.id}`">
-              {{ tier.tierCode }}
+              {{ tier.statusTag }}
             </span>
           </div>
           <p class="ledger-stack otoha-num">{{ tier.frontendStack }}</p>
         </div>
 
-        <!-- 列 2：坦诚边界说明与要点 -->
+        <!-- 列 2：边界说明与要点 -->
         <div class="ledger-col-desc">
           <p class="ledger-summary">{{ tier.summary }}</p>
-          <p v-if="!compact" class="ledger-guarantee">{{ tier.guarantee }}</p>
+          <p class="ledger-guarantee">{{ tier.guarantee }}</p>
           <p v-if="tier.recruitingSkills?.length" class="ledger-skills">
             需要熟悉：{{ tier.recruitingSkills.join(" / ") }}
           </p>

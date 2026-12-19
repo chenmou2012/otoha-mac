@@ -25,14 +25,14 @@ npx wrangler secret put ADMIN_API_TOKEN
 
 ## 2. 配置离线签名密钥
 
-支持 OpenPGP（GPG）与 Ed25519，并支持「常用发版主钥 + 离线冷备应急钥」双公钥轮换。个人部署建议直接使用 OpenPGP（支持独立签名子密钥 `SUBKEY!` 或 YubiKey 硬件卡）：
+目录签名采用 OpenPGP（GPG）分离签名，支持「常用发版主钥 + 离线冷备应急钥」双公钥轮换（支持独立签名子密钥 `SUBKEY!` 或 YubiKey 硬件卡）：
 
 ```bash
 # 导出本机 GPG 公钥（供客户端编译期注入）
 node tools/sign-catalog.mjs export-gpg-pub --local-user <40位主密钥指纹>
 ```
 
-在 `wrangler.toml` 里把受信任的 40 位大写主指纹数组填入 `TRUSTED_PGP_FINGERPRINTS_JSON`（如果只用 GPG，把 `TRUSTED_PUBLIC_KEYS_JSON` 留空为 `"{}"`），然后部署：
+在 `wrangler.toml` 里把受信任的 40 位大写主指纹数组填入 `TRUSTED_PGP_FINGERPRINTS_JSON`，然后部署：
 
 ```bash
 pnpm deploy

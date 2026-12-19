@@ -229,9 +229,9 @@ OMP v2.0 使用显式分块的 `arch` 描述模型拓扑，消费者 **严禁** 
    - `encoder.layers` **必须** 在 `1..=32` 内；`decoder.layers` **必须** 在 `1..=32` 内；
    - `engram_layer` 为 `-1` 表示关闭对应端 Engram；非负时 **必须** 满足 `0 <= engram_layer < layers`。
 
-### 3.4 版本门禁与标准能力协商表
+### 3.4 版本校验与标准能力协商表
 
-消费者在读取任何权重之前 **必须** 执行门禁检查：
+消费者在读取任何权重之前 **必须** 执行兼容性校验：
 1. **SemVer 2.0.0 比较**：仅比较 `MAJOR.MINOR.PATCH` 与预发布标识符（忽略 `+build`）；无预发布后缀高于同版本号的预发布版本（例如 `0.5.0 > 0.5.0-rc.1`）。
 2. **版本边界**：**必须** 满足 `runtime_version >= min_runtime_version`；若 `max_runtime_version` 非空，**必须** 满足 `runtime_version <= max_runtime_version`。
 3. **能力全集检查**：消费者 **必须** 支持 `required_capabilities` 中列出的全部能力；只要存在任意未知或不支持的能力标识，消费者 **必须** 拒绝加载并返回缺失能力列表。

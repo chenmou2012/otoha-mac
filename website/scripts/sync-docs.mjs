@@ -181,9 +181,9 @@ const SYNCED_DOCS = [
     src: path.join(repoRoot, "docs", "UPDATE_PROTOCOL.md"),
     dst: path.join(websiteRoot, "spec", "update-protocol.md"),
     frontmatter: {
-      title: "更新目录、双签名与遥测协议（v1）",
+      title: "更新目录、签名与遥测协议（v1）",
       description:
-        "Otoha 客户端与更新服务之间的 HTTPS 通信契约、Ed25519 / OpenPGP 双体系离线验签流程、防回放单调序号与 6 字段零 IP 匿名活跃度边界。",
+        "Otoha 客户端与更新服务之间的 HTTPS 通信契约、OpenPGP 离线验签流程、防回放单调序号与 6 字段零 IP 匿名活跃度边界。",
     },
     sourceLabel: "docs/UPDATE_PROTOCOL.md",
     extraIntro:

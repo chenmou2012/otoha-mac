@@ -50,10 +50,10 @@ Otoha V2 切到了纯 Rust 原生推理后端（`otoha-runtime`），直接读�
 - 纯推理引擎 `otoha-rt`、候选框渲染器 `otoha-ui-renderer`、本地持久化 `otoha-storage`、IPC 协议 `otoha-protocol`、服务控制库 `otoha-svc`、命令行壳 `otoha-ctl` 与图形面板 `otoha-studio` 共 **8 个 crate** 在编译期严禁引入 HTTP 客户端、TLS 栈或更新器依赖；每次提交都会由 `./tools/check-release-consistency.sh --check-zero-net` 自动检查。
 - 全仓唯一包含 HTTPS 与签名目录拉取逻辑的模块是独立隔离库 `crates/otoha-updater/`，由 `otoha-runtime` 守护进程统一装配在隔离的更新子任务中，只在用户明确授权后访问签名目录与文件镜像，不持有推理上下文或本地习惯库句柄。
 
-详细的权限控制、无痕隐私模式（ZDR）与本地加密诊断机制见 [物理断网、隐私模式与诊断采集](/security/privacy-architecture)。
+详细的权限控制、无痕隐私模式（ZDR）与本地加密诊断机制见 [隐私边界与诊断采集](/security/privacy-architecture)。
 
 ## 延伸阅读
 
-- 想在几分钟内跑起来：看 [快速上手](/guide/getting-started) 与 [Linux（Fcitx5 · Tier 1）安装](/guide/install-linux)。
+- 想在几分钟内跑起来：看 [快速上手](/guide/getting-started) 与 [Linux（Fcitx5）安装](/guide/install-linux)。
 - 想看代码模块与跨平台接口：看 [系统架构与跨平台共享核心](/spec/architecture) 与 [otohactl 命令行参考](/spec/cli-reference)。
 - 想了解评测细节与选型：看 [OtohaBench v1.5.1 实测评测](/models/benchmarks) 与 [模型选型与官方 .omp 卡](/models/catalog)。

@@ -18,7 +18,7 @@ Otoha 遵循**默认离线、先授权后联网**原则。全部 6 个核心与�
 
 ## 2. 离线签名目录与资产校验
 
-`otoha-updater` 从 `https://api.otoha.madoromi.dev/v1/catalog` 获取的并非明文 JSON，而是附带分离数字签名（OpenPGP / Ed25519）的信封：
+`otoha-updater` 从 `https://api.otoha.madoromi.dev/v1/catalog` 获取的是附带 OpenPGP 分离签名的 JSON 信封：
 
 1. 用编译内置在二进制中的官方主公钥离线验证签名，确认内容未被中间节点篡改；
 2. 校验单调递增的 `catalog_seq` 防止降级重放攻击；
@@ -50,4 +50,4 @@ Otoha 遵循**默认离线、先授权后联网**原则。全部 6 个核心与�
 
 </details>
 
-服务端源码完全开源于 [`services/update-server/`](https://github.com/sakura-madoromi/otoha-ime/tree/main/services/update-server)，不读取也不存储客户端 IP、User-Agent 或任何输入数据。完整接口定义见 [更新、双签名与遥测协议](/spec/update-protocol)。
+服务端源码完全开源于 [`services/update-server/`](https://github.com/sakura-madoromi/otoha-ime/tree/main/services/update-server)，不读取也不存储客户端 IP、User-Agent 或任何输入数据。完整接口定义见 [更新、签名与遥测协议](/spec/update-protocol)。

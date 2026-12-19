@@ -19,11 +19,11 @@ interface StudioView {
 const VIEWS: StudioView[] = [
   {
     id: "models",
-    label: "模型与扩展包",
+    label: "推理引擎",
     image: "/assets/screenshots/studio-models.png",
-    alt: "Otoha Studio 模型管理页面：在线拉取或离线导入 .omp 模型并热切换",
+    alt: "Otoha Studio 推理引擎页面：在线拉取或离线导入 .omp 模型、SAE 补丁与扩展包",
     summary:
-      "在 Flash 与 Pro 间热切换或回滚，也支持拖入本地 .omp 模型、OLP 词库与 ORP 规则包，无需重启输入法。",
+      "在 Flash 与 Pro 间热切换或回滚，管理按模型绑定的 SAE 特征补丁，以及跨模型 OLP 词库与 ORP 规则包，无需重启输入法。",
   },
   {
     id: "schemes",
@@ -39,7 +39,7 @@ const VIEWS: StudioView[] = [
     image: "/assets/screenshots/studio-preferences.png",
     alt: "Otoha Studio 手感与隐私设置页面",
     summary:
-      "调节候选数、横竖排、标点顶屏、Tab 轮换键与无痕隐私模式（ZDR）；Studio 默认关闭窗口即退出释放内存。",
+      "调节候选数、Fluent 2 候选框主题与字号、标点顶屏、Tab 轮换键与无痕隐私模式（ZDR）；Studio 默认关闭窗口即退出释放内存。",
   },
   {
     id: "dashboard",
@@ -55,7 +55,7 @@ const VIEWS: StudioView[] = [
     image: "/assets/screenshots/studio-updates.png",
     alt: "Otoha Studio 更新与公告页面",
     summary:
-      "更新检查默认关闭，经同意后由独立 otohactl 拉取 Ed25519 + OpenPGP 双签目录，异常自动回滚。",
+      "更新检查默认关闭，经同意后由隔离模块 otoha-updater 拉取 OpenPGP 签名目录，经 otohactl apply-bundle 原子升级并支持失败回滚。",
   },
 ];
 

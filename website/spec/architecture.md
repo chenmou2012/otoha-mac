@@ -60,13 +60,14 @@ flowchart TB
 | `crates/otoha-ui-renderer/` | **零网络** Fluent 2 候选框光栅渲染器与动效状态机（`tiny-skia` + `cosmic-text`，C ABI 供 `fcitx5-otoha-ui` 静态链接） | `src/lib.rs`、`include/otoha_ui_renderer.h` |
 | `crates/otoha-storage/` | **零网络**本地持久化层：主配置、`user_learning.db`（`0600`）、零明文 `stats.sqlite3`、`user_phrases.json`、纯本地 OpenPGP Trace 与按模型隔离的 SAE 补丁管理目录 | `src/{config,paths,pgp_common,sqlite_common,user_phrases}.rs`、`src/{learning,stats,trace}/` |
 | `crates/otoha-protocol/` | **零网络**跨进程通信协议、统一错误码/校验/原子文件工具与共享数据结构单一信源；通过可选 `ts-export` 特性直接生成 Studio TypeScript 类型 | `src/{messages,error_code,validation,fs_util,paths,client}.rs`、`src/types/` |
-| `crates/otoha-svc/` | **零网络、零 `pgp`** 共享服务层：统一承载本机 IPC 客户端、二进制路径解析、桌面通知与 Linux `systemctl --user` 生命周期控制，供 `otoha-ctl` 与 `otoha-studio` 共用 | `src/{ipc,notify,service,error}.rs` |
+| `crates/otoha-svc/` | **零网络、零 `pgp`** 共享服务层：统一承载本机 IPC 客户端、二进制路径解析、桌面通知与服务生命周期控制（Linux `systemd --user` / macOS `launchd`），供 `otoha-ctl` 与 `otoha-studio` 共用 | `src/{ipc,notify,service,error}.rs` |
 | `crates/otoha-updater/` | **全仓唯一含网络依赖的隔离库**：OpenPGP 签名目录验签、安全下载、Linux 便携原子槽位升级与 5 秒健康回滚、内置 6 小时 `If-None-Match` 周期轮询 | `src/` |
 | `crates/otoha-runtime/` | **唯一常驻守护进程**：装配 `otoha-rt` + `otoha-storage` + `otoha-updater`，以专用低延迟工作线程承载 IME 推理，以异步运行时托管控制面与后台轮询，并提供 `infer / check / import / unpack-omp / benchmark` 离线子命令 | `src/daemon/`、`src/main.rs` |
 | `crates/otoha-ctl/` | **零网络**薄 CLI 壳与便携包安装器：复用 `otoha-svc` 并提供 `otohactl apply-bundle` 统一本地安装/原子升级路径 | `src/cli/`、`src/installer/` |
 | `frontends/fcitx5/`、`frontends/fcitx5-ui/` | **Linux 官方主力前端**：`fcitx5-otoha` 仅处理键码翻译、裸 Shift 切换与环绕文本监听（委托 `SessionFsm`）；`fcitx5-otoha-ui` 提供 Wayland/X11 原生 Fluent 2 候选框 | `frontends/fcitx5/otoha_engine.cpp`、`frontends/fcitx5-ui/src/otoha_ui.cpp`、`frontends/cmake/OtohaCommon.cmake` |
 | `apps/studio/` | **零网络、零 `pgp`** Tauri + Vue 3 桌面控制面板：经 `otoha-svc` 直连 `otoha-runtime` 控制套接字，提供统一「推理引擎」页（OMP / SAE 补丁 / OLP / ORP）、统计与隐私管理 | `src-tauri/src/{ctl,commands}.rs`、`src/types/generated.ts`、`src/views/` |
-| `frontends/windows-weasel/`、`frontends/macos/` | **社区认领归档（Unmaintained）**：保留历史前端骨架，不纳入官方 CI 与发版流水线 | 见各自 `README.md` |
+| `frontends/macos/` | **社区推进前端**：社区已合入 `otoha-ui-renderer` Fluent 2 候选框移植与 `launchd` 托管，暂未纳入官方 CI 与预编译发版 | `frontends/macos/README.md` |
+| `frontends/windows-weasel/` | **历史归档骨架（Unmaintained）**：保留独立命名空间 Weasel TSF 源码参考，不纳入官方 CI 与发版流水线 | `frontends/windows-weasel/README.md` |
 
 ---
 

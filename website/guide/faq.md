@@ -1,6 +1,6 @@
 ---
 title: 常见问题与排障
-description: 解答安装后启用、Fcitx5 插件检测、Electron/QQ 前文边界、与小狼毫共存、SmartScreen 提示及模型回滚等常见问题。
+description: 解答 Fcitx5 插件检测、模型加载、Electron/QQ 前文边界、模型回滚与关闭 Studio 行为等常见问题。
 ---
 
 # 常见问题与排障
@@ -42,7 +42,7 @@ otohactl model import path/to/model.omp --switch
 ## 如何回滚到旧模型，或防止自动更新覆盖掉自己选的轻量模型
 
 - **回滚**：如果刚发生过模型自动更新，在 **Otoha Studio → 推理引擎** 顶部点击「回滚至上一模型」，或在终端运行 `otohactl model rollback`。
-- **防覆盖钉选**：当你手动切换到任意非官方默认模型（例如从高精度版切到 30 MiB 极速 W4 档）时，系统会自动标记为手动钉选，后台检测不会再覆盖你的选择；想重新跟随官方首选时取消钉选或执行 `otohactl model unpin`。
+- **防覆盖钉选**：当你手动切换到任意非官方默认模型（例如切换到 `W4+I4` 轻量档）时，系统会自动标记为手动钉选，后台检测不会再覆盖你的选择；想重新跟随官方首选时取消钉选或执行 `otohactl model unpin`。
 
 ## 低内存设备或笔记本省电场景选哪个模型
 
@@ -50,12 +50,4 @@ otohactl model import path/to/model.omp --switch
 
 ## 关闭 Otoha Studio 窗口后还能正常打字和自动更新吗
 
-可以。输入法前端直接连接后台单守护进程 `otoha-runtime`，后台更新轮询（6 小时 `If-None-Match`）已内置于守护进程中的 `otoha-updater` 模块，无需 `otoha-update.timer` 也无需常驻图形界面。关闭 Studio 窗口默认直接退出进程释放 WebView 内存，不影响打字也不影响定时检测；需要常驻托盘时可在「手感与隐私」中开启。
-
-## Windows 安装 Otoha 会影响已有的官方小狼毫吗
-
-不会。Windows 版 Otoha 使用 5 组独立 TSF COM GUID、独立服务 `OtohaWeaselServer.exe`、独立命名管道、独立注册表根键 `Software\Otoha\Weasel` 和独立目录 `%APPDATA%\OtohaRime`。安装、升级或卸载均不触碰官方小狼毫。
-
-## Windows 下载安装包时出现 SmartScreen 拦截
-
-开源项目目前未购置商业 EV 代码签名证书，Windows Defender SmartScreen 对新发布的 `.exe` 通常会弹出未知发布者提示。先按 [独立核验 SHA-256 与 GPG 签名](/security/verification) 核对文件哈希与 [下载中心](/download) 一致，确认无误后再点「更多信息 → 仍要运行」。
+可以。输入法前端直接连接后台单守护进程 `otoha-runtime`，后台更新轮询（6 小时 `If-None-Match`）已内置于守护进程中的 `otoha-updater` 模块，无需常驻图形界面。关闭 Studio 窗口默认直接退出进程释放 WebView 内存，不影响打字也不影响定时检测；需要常驻托盘时可在「手感与隐私」中开启。

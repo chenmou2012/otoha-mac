@@ -9,7 +9,7 @@ description: 诚实说明 Otoha v0.5.0 单守护进程重构后的 8-Crate 编�
 
 ## 1. 模块边界与 CI 8-Crate 零网络依赖审计
 
-自 `v0.5.0-rc.1` 起，Otoha 取消了多进程文件锁与独立的 `otoha-update.timer`，改为由单一常驻守护进程 `otoha-runtime` 装配三个边界清晰的内部库（`otoha-rt`、`otoha-storage`、`otoha-updater`）。为确保核心推理、候选框渲染、服务控制与用户输入存储永不接触网络栈，CI 在每次提交上对全部 **8 个核心与客户端 crate** 执行编译期 `cargo tree` 零网络审计：
+自 `v0.5.0` 起，单一常驻守护进程 `otoha-runtime` 装配三个边界清晰的内部库（`otoha-rt`、`otoha-storage`、`otoha-updater`）。为确保核心推理、候选框渲染、服务控制与用户输入存储永不接触网络栈，CI 在每次提交上对全部 **8 个核心与客户端 crate** 执行编译期 `cargo tree` 零网络审计：
 
 | Crate / 组件 | 职责 | 编译期依赖审计红线（CI 强制执行） |
 | :--- | :--- | :--- |
@@ -21,10 +21,10 @@ description: 诚实说明 Otoha v0.5.0 单守护进程重构后的 8-Crate 编�
 | **`otoha-svc`** | 共享服务托管、二进制定位与本机 IPC 客户端 | **零网络、零 OpenPGP、零更新器依赖** |
 | **`otoha-ctl`** | 薄命令行壳与 `apply-bundle` 便携包原子安装/升级器 | **零网络与更新器依赖**（所有操作经本机 Unix Socket 委托守护进程） |
 | **`otoha-studio`** | 桌面图形控制面板（Tauri + Vue 3） | **零直接网络、零 OpenPGP、零更新器依赖**（经 `otoha-svc` 直连本机 Unix Socket，无中间转发进程） |
-| **`otoha-updater`** | **全仓唯一含网络依赖的隔离 crate**（装配入 `otoha-runtime` 守护进程） | **仅在用户显式勾选同意后发起 HTTPS 请求**：负责签名目录拉取、Ed25519 / OpenPGP 验签、SHA-256 下载、Linux 便携原子热更与可选 6 字段匿名活跃心跳；在代码依赖上不接触 `otoha-rt` 推理热路径，永不读取用户输入流或 `user_learning.db` |
+| **`otoha-updater`** | **全仓唯一含网络依赖的隔离 crate**（装配入 `otoha-runtime` 守护进程） | **仅在用户显式勾选同意后发起 HTTPS 请求**：负责签名目录拉取、OpenPGP 验签、SHA-256 下载、Linux 便携原子热更与可选 6 字段匿名活跃心跳；在代码依赖上不接触 `otoha-rt` 推理热路径，永不读取用户输入流或 `user_learning.db` |
 
-> [!NOTE] 为什么如实区分「8-Crate 编译期零网络」与「单守护进程内装配 `otoha-updater`」？
-> 早期版本将联网更新放在 `otohactl` + `otoha-update.timer` 进程中，虽然把网络库隔在另一个二进制里，但带来了跨进程文件锁、定时单元残留与 Studio 三跳 `serve-stdio` 复杂度。`v0.5.0-rc.1` 改为**库级物理隔离 + 显式 Opt-in 门控**：任何人都可以通过审核 `crates/otoha-rt/`、`crates/otoha-storage/` 与 `crates/otoha-updater/` 的公开接口，一眼确认推理引擎与个人学习库根本不依赖、也无法向网络模块传递任何输入正文。如果你需要彻底物理断网环境，使用 `install.sh --offline` 或执行 `otohactl update deny` 即可让 `otoha-updater` 永不发起任何外连。
+> [!NOTE] 为什么采用「8-Crate 编译期零网络 + 单守护进程内装配 `otoha-updater`」？
+> 相比早期把更新器拆进独立进程与定时单元带来的跨进程锁和转发复杂度，库级边界隔离加上显式授权开关更清晰：直接审计 `crates/otoha-rt/`、`crates/otoha-storage/` 与 `crates/otoha-updater/` 的公开接口，即可确认推理引擎与个人学习库不依赖、也无法向网络模块传递任何输入正文。需要彻底离线环境时，使用 `install.sh --offline` 或执行 `otohactl update deny` 即可禁止任何外连。
 
 你可以在克隆仓库后直接复现 CI 中的 8-Crate 零网络审计：
 

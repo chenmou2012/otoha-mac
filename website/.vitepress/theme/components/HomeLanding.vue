@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * Otoha V2 官方网站首页（五段克制工程排版，去卡片堆砌与模板装饰）：
- * 1. 首屏：平实定位 + 可直接复制的 Linux 安装命令条 + 极光交互候选窗
- * 2. 核心设计：左栏极简原理示意 + 右栏 4 行细分隔线工程规格
- * 3. 实测数据：整幅对比底色带上的交互 Pareto 图 + Flash / Pro 两行参数对照
+ * Otoha V2 官方网站首页（四段克制工程排版）：
+ * 1. 首屏：平实定位 + 可直接复制的 Linux 安装命令条 + 交互候选窗演示
+ * 2. 核心设计：左栏原理示意 + 右栏 4 行细分隔线工程规格
+ * 3. 实测数据：对比底色带上的交互 Pareto 图 + Flash / Pro 两行参数对照
  * 4. Otoha Studio：清爽顶栏切换 + 大尺寸真实界面截图
- * 5. 平台分级与维护者招募：三行清晰平台台账，自然收尾
  *
  * 许可证：GPL-3.0-or-later
  */
@@ -17,7 +16,6 @@ import { releases } from "../../../data/releases";
 import ArchitectureDiagram from "./ArchitectureDiagram.vue";
 import ImeDemoWidget from "./ImeDemoWidget.vue";
 import ParetoChart from "./ParetoChart.vue";
-import PlatformSupportGrid from "./PlatformSupportGrid.vue";
 import StudioShowcase from "./StudioShowcase.vue";
 
 const installCmd = `curl -fsSL ${releases.r2_mirror_base}/install.sh | sh`;
@@ -44,21 +42,21 @@ const SPEC_ROWS = [
   },
   {
     title: "纯 Rust 原生 SIMD 引擎",
-    body: "手写 AVX-512 / AVX2 / NEON 推理内核，脱离 ONNX Runtime。W4 紧凑模型包仅 29.7 MiB，R5 3500X 常驻内存约 81 MiB。",
+    body: "手写 AVX-512 VNNI / AVX2 / NEON 推理内核，零 ONNX Runtime 依赖。默认 Flash 1217（W4Dec+I8）模型包 55.0 MiB，峰值内存 110.6 MiB。",
     linkLabel: "阅读 OMP v2.0 规范",
     href: "/spec/omp-v2",
   },
   {
-    title: "物理断网边界",
-    body: "推理守护进程、共享会话内核与 Studio 面板均通过 CI 依赖审计保证零网络库；更新仅由独立的 otohactl 在你授权后执行。",
+    title: "8-Crate 零网络边界",
+    body: "核心推理、会话状态机、候选框渲染、习惯库、CLI 与 Studio 全部经 CI 编译期审计零网络依赖；可选更新仅隔离在独立库 otoha-updater，须显式授权。",
     linkLabel: "查看隔离机制",
     href: "/security/privacy-architecture",
   },
   {
-    title: "三包分离与离线工具箱",
-    body: "神经模型（OMP v2）、扩展词库（OLP v1）与可编程规则（ORP v1）分开挂载；开箱即支持本地公式计算、日期与人民币大写。",
-    linkLabel: "查看架构文档",
-    href: "/spec/architecture",
+    title: "三包生态与 SAE 模型定制",
+    body: "OMP v2.0 模型内置基础词库，按需叠加 OLP 词库与 ORP 规则包，并支持挂载按模型绑定的稀疏 JumpReLU SAE 特征补丁。",
+    linkLabel: "用 AI Agent + SAE 定制模型",
+    href: "/models/sae-customization",
   },
 ];
 </script>
@@ -77,13 +75,13 @@ const SPEC_ROWS = [
               width="30"
               height="30"
             />
-            <span class="hero-id-text">Otoha 音羽 · Linux 主力</span>
+            <span class="hero-id-text">Otoha 音羽 · Linux Fcitx5</span>
           </div>
 
           <h1 class="hero-title">本地上下文中文输入法</h1>
 
           <p class="hero-lead">
-            在本地 CPU 上用纯 Rust 原生 SIMD 运行中文整句模型，在纯 AVX2 老处理器上仍达 2.09 ms 尾键响应，推理进程物理断网。面向 Linux（Fcitx5）优先打磨，Windows 次级支持，macOS 招募维护者。
+            在本地 CPU 上用纯 Rust 原生 SIMD 运行中文整句模型，纯 AVX2 处理器尾键响应 2.75 ms，8 个核心与客户端 crate 编译期零网络依赖。面向 Linux（Fcitx5）官方维护，macOS 由社区推进。
           </p>
 
           <!-- 开发者直觉主动作：一行可直接复制的 Linux 安装命令 -->
@@ -115,7 +113,7 @@ const SPEC_ROWS = [
               <ArrowRight :size="14" :stroke-width="2" />
             </a>
             <a href="/guide/platform-support" class="hero-link">
-              <span>平台支持分级与招募维护者</span>
+              <span>平台支持与社区共建</span>
               <ArrowRight :size="14" :stroke-width="2" />
             </a>
           </div>
@@ -133,7 +131,7 @@ const SPEC_ROWS = [
         <div class="design-left">
           <h2 class="section-title">从切分到推理，全部留在本地</h2>
           <p class="section-lead">
-            前端只负责按键与绘制，会话状态机与神经推理完全运行在本机零网络域内，更新和验签隔离在独立命令行工具里。
+            前端只负责按键与绘制，会话状态机、神经推理与习惯库运行在编译期零网络域内，可选联网更新仅隔离在独立模块中。
           </p>
           <div class="design-schematic">
             <ArchitectureDiagram />
@@ -204,36 +202,16 @@ const SPEC_ROWS = [
     </section>
 
     <!-- 4. Otoha Studio：清爽大尺寸真实软件画面 -->
-    <section class="home-section">
+    <section class="home-section home-close">
       <div class="home-wrap">
         <div class="section-head">
           <h2 class="section-title">Otoha Studio</h2>
           <p class="section-lead">
-            按需启动的本地设置界面，关闭窗口即释放内存；用来热切换模型、配置双拼方案与管理 OLP / ORP 扩展包。
+            按需启动的本地设置界面，关闭窗口即退出释放内存；用于热切换模型、管理 SAE 特征补丁、配置双拼与扩展包。
           </p>
         </div>
 
         <StudioShowcase />
-      </div>
-    </section>
-
-    <!-- 5. 平台支持分级与维护者招募（自然收口） -->
-    <section class="home-section is-band home-close">
-      <div class="home-wrap">
-        <div class="section-head-split">
-          <div>
-            <h2 class="section-title">平台支持分级与维护者招募</h2>
-            <p class="section-lead">
-              Linux 作为主力平台持续优先投入，Windows 与 macOS 如实标明现状，欢迎对应平台开发者认领维护。
-            </p>
-          </div>
-          <a href="/guide/platform-support" class="section-action-link">
-            <span>查看完整上手清单</span>
-            <ArrowRight :size="14" :stroke-width="2" />
-          </a>
-        </div>
-
-        <PlatformSupportGrid compact />
       </div>
     </section>
   </div>

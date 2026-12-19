@@ -33,7 +33,7 @@
    - 密码框或排除应用切入：`otoha_fsm_clear_privacy_and_quotes(fsm)`（清空编码、引号、英文回合、`saw_ctrl_a` 与最近上屏快照），并向后端发送 `session_clear`；
    - 宿主常规 `reset()`：调用 `otoha_fsm_clear_session(fsm)`（**不重置成对引号**，避免宿主在提交中文引号后发 `reset()` 破坏开闭配对）；
    - 窗口失焦 / 切换应用：`otoha_fsm_reset_quotes(fsm)` + `otoha_fsm_reset_saw_ctrl_a(fsm)` + `otoha_fsm_flush_en_turn_chars(fsm)`。
-3. **单次按键处理闭环**
+3. **单次按键处理流程**
    ```text
    平台按键事件
      ├─ 隐私/排除检查 → 命中则 clear_privacy_and_quotes 并放行

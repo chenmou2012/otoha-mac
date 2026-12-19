@@ -44,7 +44,7 @@
 
 无需认证。响应带 `Cache-Control: public, max-age=300, stale-while-revalidate=600` 和 `ETag`，支持 `If-None-Match` 返回 `304 Not Modified`。响应体为已签名的 `SignedCatalogEnvelope` JSON。
 
-客户端轮询策略：用户在首次授权同意「检查更新与官方公告」后，由常驻守护进程 `otoha-runtime` 内置的 `otoha-updater` 后台周期轮询任务（每 6 小时携带 `If-None-Match` 轮询目录，未变更时直接命中 `304` 零重复下载）自动检查，无需额外的操作系统定时任务（如旧版 `otoha-update.timer`）或常驻图形界面；用户亦可随时通过 Studio 或 `otohactl update run` 手动立即检查。匿名活跃心跳不受轮询频率影响，仍严格每 UTC 自然日至多发送 1 次。
+客户端轮询策略：用户在首次授权同意「检查更新与官方公告」后，由常驻守护进程 `otoha-runtime` 内置的 `otoha-updater` 后台周期轮询任务（每 6 小时携带 `If-None-Match` 轮询目录，未变更时直接命中 `304` 零重复下载）自动检查，无需外部定时任务或常驻图形界面；用户亦可随时通过 Studio 或 `otohactl update run` 手动立即检查。匿名活跃心跳不受轮询频率影响，仍严格每 UTC 自然日至多发送 1 次。
 
 ### 3.1.1 扩展特性开关槽位（`feature_flags`）
 

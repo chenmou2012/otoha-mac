@@ -1,11 +1,11 @@
 ---
-title: Linux（Fcitx5 · Tier 1）安装
+title: Linux（Fcitx5）安装
 description: 在主流 Linux 发行版与不可变系统上安装、启用、更新和卸载 Otoha 音羽输入法（Fcitx5 原生插件）。
 ---
 
-# Linux（Fcitx5 · Tier 1）安装
+# Linux（Fcitx5）安装
 
-Linux 是 Otoha 的 **Tier 1 主力支持平台**（见 [平台支持分级](/guide/platform-support)）。原生 Fcitx5 5.1+ 插件 `fcitx5-otoha` 通过当前用户私有 Unix Domain Socket 直连纯 Rust 守护进程 `otoha-runtime`，不依赖 `librime`，可与 `fcitx5-rime`、`fcitx5-chinese-addons` 同时启用。
+原生 Fcitx5 5.1+ 插件 `fcitx5-otoha` 通过当前用户私有 Unix Domain Socket 直连纯 Rust 守护进程 `otoha-runtime`，不依赖 `librime`，可与 `fcitx5-rime`、`fcitx5-chinese-addons` 同时启用。
 
 官方提供零包管理器依赖的便携安装脚本，覆盖 Ubuntu 24.04+、Debian 13+、Fedora 40+、Arch Linux / Manjaro、openSUSE Tumbleweed 等 `x86_64` 发行版，并支持 Silverblue、Bazzite、SteamOS、NixOS 等不可变系统无 root 部署。
 
@@ -63,7 +63,7 @@ sh install.sh --offline --offline-dir /path/to/offline-bundle
 2. 解压到版本化目录 `~/.otoha/releases/<ver>/`，原子更新 `~/.otoha/current` 及 `~/.local/bin/{otoha-runtime,otohactl,otoha-studio}` 软链。
 3. 将 Fcitx5 元数据与深浅主题写入 `~/.local/share/fcitx5/`。标准模式下通过单次授权把 `libotoha.so` 与 `libotohaui.so` 安装到系统插件目录以便 Fcitx5 直接热重载；`--no-sudo` 模式将插件留在 `~/.otoha/fcitx5/` 并写入 `~/.config/environment.d/60-otoha-fcitx5.conf`（注销重登一次生效）。
 4. 校验并预解包内置基础 `.omp` 模型至 `~/.otoha/models/`，同步安装默认 OLP 词库组合。
-5. 注册并启动用户级 `systemd` 单守护进程（`otoha-worker.service`），并自动清理旧版本残留的 `otoha-update.timer`；全部安装与升级动作统一由随包附带的 `otohactl apply-bundle` 执行，与后续应用内原子升级共用同一套路径。
+5. 注册并启动用户级 `systemd` 守护进程（`otoha-worker.service`）；全部安装与升级动作统一由随包附带的 `otohactl apply-bundle` 执行，与后续应用内原子升级共用同一套路径。
 
 ## 3. 在 Fcitx5 中启用并验证
 
