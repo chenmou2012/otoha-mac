@@ -355,10 +355,11 @@ pub unsafe extern "C" fn otoha_ui_set_config(
     // SAFETY: 指针非空且有效。
     let (renderer, c) = unsafe { (&mut *ui, &*cfg) };
     renderer.set_config(RenderConfig {
-        theme: if c.theme == 1 {
-            ThemeMode::Light
-        } else {
-            ThemeMode::Dark
+        theme: match c.theme {
+            1 => ThemeMode::Light,
+            2 => ThemeMode::SakuraDark,
+            3 => ThemeMode::SakuraLight,
+            _ => ThemeMode::Dark,
         },
         reduced_motion: c.reduced_motion != 0,
         font_size_px: if c.font_size_px.is_finite() && c.font_size_px > 0.0 {
@@ -700,6 +701,42 @@ mod tests {
         assert_eq!(m_light.needs_next_frame, 0, "reduced_motion must settle immediately");
         let pix_light = r.render_rgba(800).expect("light frame");
         save_pixmap_png(pix_light, "candidate_light_horizontal.png");
+
+        // 4. 朦胧微樱深色（夜樱）与浅色（雾樱）双主题渲染验证
+        r.set_config(RenderConfig {
+            theme: ThemeMode::SakuraDark,
+            reduced_motion: false,
+            font_size_px: 17.5,
+            scale_factor: 2.0,
+            max_logical_w: DEFAULT_MAX_LOGICAL_W,
+        });
+        r.update_snapshot(sample_snapshot("今天天气真不错", "", 0), 1000);
+        let pix_sakura_dark = r.render_rgba(1250).expect("sakura dark frame");
+        assert!(pix_sakura_dark.data().iter().any(|&b| b > 0));
+        save_pixmap_png(pix_sakura_dark, "candidate_sakura_dark_horizontal.png");
+        let sakura_dark_bytes = pix_sakura_dark.data().to_vec();
+
+        // 夜樱主题下触发 Tab 差异字微樱柔光关键帧
+        r.update_snapshot(sample_snapshot("今天天汽真不错", "2/3 · 气→汽", 0), 1300);
+        let pix_sakura_tab = r.render_rgba(1350).expect("sakura tab frame");
+        save_pixmap_png(pix_sakura_tab, "tab_diff_sakura_dark_50ms.png");
+
+        r.set_config(RenderConfig {
+            theme: ThemeMode::SakuraLight,
+            reduced_motion: true,
+            font_size_px: 17.5,
+            scale_factor: 2.0,
+            max_logical_w: DEFAULT_MAX_LOGICAL_W,
+        });
+        r.update_snapshot(sample_snapshot("今天天气真不错", "2/3 · 气→汽", 0), 1600);
+        let pix_sakura_light = r.render_rgba(1600).expect("sakura light frame");
+        assert!(pix_sakura_light.data().iter().any(|&b| b > 0));
+        assert_ne!(
+            sakura_dark_bytes,
+            pix_sakura_light.data(),
+            "SakuraDark and SakuraLight frames must differ"
+        );
+        save_pixmap_png(pix_sakura_light, "candidate_sakura_light_horizontal.png");
     }
 
     #[test]

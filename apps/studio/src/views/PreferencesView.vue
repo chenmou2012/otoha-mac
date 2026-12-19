@@ -2,7 +2,10 @@
 /** 手感与隐私设置页主编排视图：聚合隐私与学习、日常手感、高级选项、OpenPGP 诊断采集与 Studio 托盘分区。 */
 import AppearanceSection from "../components/preferences/AppearanceSection.vue";
 import DecodingContextSection from "../components/preferences/DecodingContextSection.vue";
-import FluentUiSection, { type FluentUiThemeMode } from "../components/preferences/FluentUiSection.vue";
+import FluentUiSection, {
+  type FluentUiPalette,
+  type FluentUiThemeMode,
+} from "../components/preferences/FluentUiSection.vue";
 import LearningSection from "../components/preferences/LearningSection.vue";
 import TraceCaptureSection from "../components/preferences/TraceCaptureSection.vue";
 import TrayBehaviorSection from "../components/preferences/TrayBehaviorSection.vue";
@@ -27,6 +30,7 @@ defineProps<{
   autostartTray?: boolean;
   fluentUiEnabled?: boolean;
   fluentUiTheme?: FluentUiThemeMode;
+  fluentUiPalette?: FluentUiPalette;
   fluentUiFontSize?: number;
   fluentUiReducedMotion?: boolean;
   saving: boolean;
@@ -51,6 +55,7 @@ const emit = defineEmits<{
     patch: {
       enabled?: boolean;
       themeMode?: FluentUiThemeMode;
+      palette?: FluentUiPalette;
       fontSize?: number;
       reducedMotion?: boolean;
     },
@@ -118,6 +123,7 @@ const emit = defineEmits<{
     <FluentUiSection
       :enabled="fluentUiEnabled ?? true"
       :theme-mode="fluentUiTheme ?? 'auto'"
+      :palette="fluentUiPalette ?? 'otoha'"
       :font-size="fluentUiFontSize ?? DEFAULT_FLUENT_FONT_SIZE"
       :reduced-motion="fluentUiReducedMotion ?? false"
       :saving="saving"

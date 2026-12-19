@@ -37,6 +37,7 @@ const {
   autostartTray,
   fluentUiEnabled,
   fluentUiTheme,
+  fluentUiPalette,
   fluentUiFontSize,
   fluentUiReducedMotion,
   setMinimizeToTray,
@@ -658,6 +659,7 @@ onBeforeUnmount(() => {
                 :autostart-tray="autostartTray"
                 :fluent-ui-enabled="fluentUiEnabled"
                 :fluent-ui-theme="fluentUiTheme"
+                :fluent-ui-palette="fluentUiPalette"
                 :fluent-ui-font-size="fluentUiFontSize"
                 :fluent-ui-reduced-motion="fluentUiReducedMotion"
                 :saving="saving"

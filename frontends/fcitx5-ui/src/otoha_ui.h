@@ -27,17 +27,27 @@ enum class UiThemePref {
   Light = 2,
 };
 
+enum class UiPalette {
+  Otoha = 0,
+  Sakura = 1,
+};
+
 struct UiSettings {
   bool enabled = true;
   UiThemePref theme_pref = UiThemePref::Auto;
+  UiPalette palette = UiPalette::Otoha;
   bool studio_theme_light = false;
   float font_size_px = 17.5f;
   bool reduced_motion = false;
 
   uint8_t resolvedTheme() const {
-    if (theme_pref == UiThemePref::Dark) return OTOHA_UI_THEME_DARK;
-    if (theme_pref == UiThemePref::Light) return OTOHA_UI_THEME_LIGHT;
-    return studio_theme_light ? OTOHA_UI_THEME_LIGHT : OTOHA_UI_THEME_DARK;
+    const bool is_light =
+        (theme_pref == UiThemePref::Light) ||
+        (theme_pref == UiThemePref::Auto && studio_theme_light);
+    if (palette == UiPalette::Sakura) {
+      return is_light ? OTOHA_UI_THEME_SAKURA_LIGHT : OTOHA_UI_THEME_SAKURA_DARK;
+    }
+    return is_light ? OTOHA_UI_THEME_LIGHT : OTOHA_UI_THEME_DARK;
   }
 };
 

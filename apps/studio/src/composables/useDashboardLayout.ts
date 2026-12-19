@@ -185,6 +185,7 @@ const minimizeToTray = ref(false);
 const autostartTray = ref(false);
 const fluentUiEnabled = ref(true);
 const fluentUiTheme = ref<"auto" | "dark" | "light">("auto");
+const fluentUiPalette = ref<"otoha" | "sakura">("otoha");
 const fluentUiFontSize = ref(DEFAULT_FLUENT_FONT_SIZE);
 const fluentUiReducedMotion = ref(false);
 const initialized = ref(false);
@@ -240,6 +241,7 @@ export function useDashboardLayout() {
         autostart_tray: autostartTray.value,
         fcitx5_fluent_ui_enabled: fluentUiEnabled.value,
         fcitx5_fluent_ui_theme: fluentUiTheme.value,
+        fcitx5_fluent_ui_palette: fluentUiPalette.value,
         fcitx5_fluent_ui_font_size: fluentUiFontSize.value,
         fcitx5_fluent_ui_reduced_motion: fluentUiReducedMotion.value,
       };
@@ -272,6 +274,12 @@ export function useDashboardLayout() {
           prefs.fcitx5_fluent_ui_theme === "light"
         ) {
           fluentUiTheme.value = prefs.fcitx5_fluent_ui_theme;
+        }
+        if (
+          prefs.fcitx5_fluent_ui_palette === "otoha" ||
+          prefs.fcitx5_fluent_ui_palette === "sakura"
+        ) {
+          fluentUiPalette.value = prefs.fcitx5_fluent_ui_palette;
         }
         if (
           typeof prefs.fcitx5_fluent_ui_font_size === "number" &&
@@ -382,17 +390,20 @@ export function useDashboardLayout() {
   const setFluentUiPrefs = async (patch: {
     enabled?: boolean;
     themeMode?: "auto" | "dark" | "light";
+    palette?: "otoha" | "sakura";
     fontSize?: number;
     reducedMotion?: boolean;
   }) => {
     const prev = {
       enabled: fluentUiEnabled.value,
       themeMode: fluentUiTheme.value,
+      palette: fluentUiPalette.value,
       fontSize: fluentUiFontSize.value,
       reducedMotion: fluentUiReducedMotion.value,
     };
     if (patch.enabled !== undefined) fluentUiEnabled.value = patch.enabled;
     if (patch.themeMode !== undefined) fluentUiTheme.value = patch.themeMode;
+    if (patch.palette !== undefined) fluentUiPalette.value = patch.palette;
     if (patch.fontSize !== undefined) {
       fluentUiFontSize.value = clampFluentFontSize(patch.fontSize);
     }
@@ -402,6 +413,7 @@ export function useDashboardLayout() {
     } catch (e) {
       fluentUiEnabled.value = prev.enabled;
       fluentUiTheme.value = prev.themeMode;
+      fluentUiPalette.value = prev.palette;
       fluentUiFontSize.value = prev.fontSize;
       fluentUiReducedMotion.value = prev.reducedMotion;
       throw e;
@@ -414,6 +426,7 @@ export function useDashboardLayout() {
     autostartTray,
     fluentUiEnabled,
     fluentUiTheme,
+    fluentUiPalette,
     fluentUiFontSize,
     fluentUiReducedMotion,
     visibleWidgets,

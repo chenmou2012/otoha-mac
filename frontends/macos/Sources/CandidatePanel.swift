@@ -29,35 +29,49 @@ private struct FluentUiSettings {
         case light
     }
 
+    enum Palette {
+        case otoha
+        case sakura
+    }
+
     var enabled: Bool = true
     var themePref: ThemePref = .auto
+    var palette: Palette = .otoha
     var studioThemeLight: Bool? = nil
     var fontSizePx: Float = 17.5
     var reducedMotion: Bool = false
 
     func resolvedTheme(appearance: NSAppearance? = nil, preferAppearance: Bool = false) -> UInt8 {
+        let isLight: Bool
         switch themePref {
         case .dark:
-            return UInt8(OTOHA_UI_THEME_DARK.rawValue)
+            isLight = false
         case .light:
-            return UInt8(OTOHA_UI_THEME_LIGHT.rawValue)
+            isLight = true
         case .auto:
             if let light = studioThemeLight {
-                return light ? UInt8(OTOHA_UI_THEME_LIGHT.rawValue) : UInt8(OTOHA_UI_THEME_DARK.rawValue)
-            }
-            // `.prohibited` 后台进程中 `NSApp?.effectiveAppearance` 可能滞后于系统深浅色切换；
-            // 默认优先结合面板外观与 `AppleInterfaceStyle`（浅色时该键会被移除，深色时为 "Dark"），
-            // 在外观变更回调中则信任刚更新的 `panel.effectiveAppearance`。
-            let effective = appearance ?? NSApp?.effectiveAppearance
-            let match = effective?.bestMatch(from: [.darkAqua, .aqua])
-            let defaultsDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
-            let isDark: Bool
-            if preferAppearance, let match = match {
-                isDark = (match == .darkAqua)
+                isLight = light
             } else {
-                isDark = defaultsDark
+                // `.prohibited` 后台进程中 `NSApp?.effectiveAppearance` 可能滞后于系统深浅色切换；
+                // 默认优先结合面板外观与 `AppleInterfaceStyle`（浅色时该键会被移除，深色时为 "Dark"），
+                // 在外观变更回调中则信任刚更新的 `panel.effectiveAppearance`。
+                let effective = appearance ?? NSApp?.effectiveAppearance
+                let match = effective?.bestMatch(from: [.darkAqua, .aqua])
+                let defaultsDark = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark"
+                let isDark: Bool
+                if preferAppearance, let match = match {
+                    isDark = (match == .darkAqua)
+                } else {
+                    isDark = defaultsDark
+                }
+                isLight = !isDark
             }
-            return isDark ? UInt8(OTOHA_UI_THEME_DARK.rawValue) : UInt8(OTOHA_UI_THEME_LIGHT.rawValue)
+        }
+        switch palette {
+        case .sakura:
+            return isLight ? UInt8(OTOHA_UI_THEME_SAKURA_LIGHT.rawValue) : UInt8(OTOHA_UI_THEME_SAKURA_DARK.rawValue)
+        case .otoha:
+            return isLight ? UInt8(OTOHA_UI_THEME_LIGHT.rawValue) : UInt8(OTOHA_UI_THEME_DARK.rawValue)
         }
     }
 }
@@ -134,6 +148,9 @@ private final class FluentUiPrefsWatcher {
             } else {
                 next.themePref = .auto
             }
+        }
+        if let pal = obj["fcitx5_fluent_ui_palette"] as? String {
+            next.palette = (pal == "sakura") ? .sakura : .otoha
         }
         if let fs = obj["fcitx5_fluent_ui_font_size"] as? NSNumber {
             let v = fs.floatValue
@@ -855,10 +872,12 @@ private final class CandidateContentView: NSView {
 
     private var isDarkMode: Bool {
         let effective = window?.effectiveAppearance ?? effectiveAppearance
-        return uiSettings.resolvedTheme(
+        let resolved = uiSettings.resolvedTheme(
             appearance: effective,
             preferAppearance: preferNotificationAppearance
-        ) == UInt8(OTOHA_UI_THEME_DARK.rawValue)
+        )
+        return resolved == UInt8(OTOHA_UI_THEME_DARK.rawValue)
+            || resolved == UInt8(OTOHA_UI_THEME_SAKURA_DARK.rawValue)
     }
 
     override func viewDidChangeEffectiveAppearance() {

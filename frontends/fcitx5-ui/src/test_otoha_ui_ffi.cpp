@@ -62,6 +62,26 @@ int main() {
   }
   assert(non_zero > 200);
 
+  // 验证微樱深/浅主题枚举可通过 C99 ABI 正常切换并渲染非零像素
+  for (uint8_t theme_id : {static_cast<uint8_t>(OTOHA_UI_THEME_SAKURA_DARK),
+                           static_cast<uint8_t>(OTOHA_UI_THEME_SAKURA_LIGHT)}) {
+    cfg.theme = theme_id;
+    otoha_ui_set_config(ui, &cfg);
+    otoha_ui_update_snapshot(ui, &snap, 420 + theme_id * 10);
+    OtohaUiFrameMetrics ms = otoha_ui_measure(ui, 420 + theme_id * 10);
+    assert(ms.visible == 1);
+    std::vector<uint8_t> sbuf(static_cast<size_t>(ms.buffer_w) * ms.buffer_h * 4, 0);
+    otoha_ui_render_bgra(
+        ui, 420 + theme_id * 10, sbuf.data(), ms.buffer_w, ms.buffer_h, ms.buffer_w * 4);
+    size_t s_non_zero = 0;
+    for (uint8_t b : sbuf) {
+      if (b != 0) ++s_non_zero;
+    }
+    assert(s_non_zero > 200);
+  }
+  cfg.theme = OTOHA_UI_THEME_DARK;
+  otoha_ui_set_config(ui, &cfg);
+
   // 验证悬停目标去重（仅状态变化返回 true）
   assert(otoha_ui_set_hover(ui, 1));
   assert(!otoha_ui_set_hover(ui, 1));

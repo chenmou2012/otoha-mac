@@ -42,6 +42,7 @@ export interface StudioUiPrefs {
   autostart_tray?: boolean;
   fcitx5_fluent_ui_enabled?: boolean;
   fcitx5_fluent_ui_theme?: "auto" | "dark" | "light";
+  fcitx5_fluent_ui_palette?: "otoha" | "sakura";
   fcitx5_fluent_ui_font_size?: number;
   fcitx5_fluent_ui_reduced_motion?: boolean;
 }

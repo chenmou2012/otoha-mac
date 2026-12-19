@@ -196,6 +196,11 @@ bool OtohaUI::reloadStudioPrefsIfChanged(bool force) {
       else if (pref == "light") next.theme_pref = UiThemePref::Light;
       else next.theme_pref = UiThemePref::Auto;
     }
+    if (auto it = parsed.find("fcitx5_fluent_ui_palette");
+        it != parsed.end() && it->is_string()) {
+      const auto& pal = it->get_ref<const std::string&>();
+      next.palette = (pal == "sakura") ? UiPalette::Sakura : UiPalette::Otoha;
+    }
     if (auto it = parsed.find("fcitx5_fluent_ui_font_size");
         it != parsed.end() && it->is_number()) {
       const float fs = it->get<float>();

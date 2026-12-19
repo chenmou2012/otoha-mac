@@ -19,6 +19,8 @@ typedef struct OtohaUiRenderer OtohaUiRenderer;
 typedef enum OtohaUiTheme {
   OTOHA_UI_THEME_DARK = 0,
   OTOHA_UI_THEME_LIGHT = 1,
+  OTOHA_UI_THEME_SAKURA_DARK = 2,
+  OTOHA_UI_THEME_SAKURA_LIGHT = 3,
 } OtohaUiTheme;
 
 typedef struct OtohaUiConfig {

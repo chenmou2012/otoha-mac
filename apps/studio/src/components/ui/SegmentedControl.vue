@@ -5,6 +5,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 export interface SegmentOption<V extends string = string> {
   value: V;
   label: string;
+  dot?: string;
 }
 
 const props = defineProps<{
@@ -104,7 +105,7 @@ watch(
       role="tab"
       :aria-selected="modelValue === opt.value"
       :disabled="disabled"
-      class="relative z-10 rounded-[5.5px] px-3 py-1 text-xs transition-colors duration-150"
+      class="relative z-10 inline-flex items-center gap-1.5 rounded-[5.5px] px-3 py-1 text-xs transition-colors duration-150"
       :class="[
         modelValue === opt.value
           ? 'font-semibold text-text'
@@ -113,7 +114,13 @@ watch(
       ]"
       @click="emit('update:modelValue', opt.value)"
     >
-      {{ opt.label }}
+      <span
+        v-if="opt.dot"
+        aria-hidden="true"
+        class="h-[7px] w-[7px] shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15"
+        :style="{ backgroundColor: opt.dot }"
+      />
+      <span>{{ opt.label }}</span>
     </button>
   </div>
 </template>

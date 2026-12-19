@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Linux Fcitx5 流畅动效候选框（fcitx5-otoha-ui）设置分区：通过 studio_ui.json 与插件热同步。 */
-import { Palette, Sparkles, Type, Wind } from "lucide-vue-next";
+import { Droplet, Palette, Sparkles, Type, Wind } from "lucide-vue-next";
 import {
   FLUENT_FONT_SIZE_STEP,
   MAX_FLUENT_FONT_SIZE,
@@ -12,10 +12,12 @@ import SettingsGroup from "../ui/SettingsGroup.vue";
 import ToggleSwitch from "../ui/ToggleSwitch.vue";
 
 export type FluentUiThemeMode = "auto" | "dark" | "light";
+export type FluentUiPalette = "otoha" | "sakura";
 
 defineProps<{
   enabled: boolean;
   themeMode: FluentUiThemeMode;
+  palette: FluentUiPalette;
   fontSize: number;
   reducedMotion: boolean;
   saving: boolean;
@@ -27,6 +29,7 @@ const emit = defineEmits<{
     patch: {
       enabled?: boolean;
       themeMode?: FluentUiThemeMode;
+      palette?: FluentUiPalette;
       fontSize?: number;
       reducedMotion?: boolean;
     },
@@ -37,6 +40,11 @@ const THEME_OPTIONS: { value: FluentUiThemeMode; label: string }[] = [
   { value: "auto", label: "跟随 Studio" },
   { value: "dark", label: "深色" },
   { value: "light", label: "浅色" },
+];
+
+const PALETTE_OPTIONS: { value: FluentUiPalette; label: string; dot: string }[] = [
+  { value: "otoha", label: "音羽青蓝", dot: "#24c4b6" },
+  { value: "sakura", label: "朦胧微樱", dot: "#e6a4b5" },
 ];
 </script>
 
@@ -63,7 +71,7 @@ const THEME_OPTIONS: { value: FluentUiThemeMode; label: string }[] = [
     <template v-if="enabled">
       <SettingsCard
         title="候选框配色"
-        description="默认自动跟随 Otoha Studio 当前深浅主题（96% 不透明中性石墨 / 云白 Mica）"
+        description="默认自动跟随 Otoha Studio 当前深浅主题（96% 不透明 Mica 材质）"
         :icon="Palette"
       >
         <template #action>
@@ -72,6 +80,21 @@ const THEME_OPTIONS: { value: FluentUiThemeMode; label: string }[] = [
             :options="THEME_OPTIONS"
             :disabled="saving"
             @update:model-value="(v) => emit('update', { themeMode: v })"
+          />
+        </template>
+      </SettingsCard>
+
+      <SettingsCard
+        title="候选框色调"
+        description="仅调整桌面输入法候选框风格（夜樱 / 雾樱自动随明暗切换），不影响 Otoha Studio 界面配色"
+        :icon="Droplet"
+      >
+        <template #action>
+          <SegmentedControl
+            :model-value="palette"
+            :options="PALETTE_OPTIONS"
+            :disabled="saving"
+            @update:model-value="(v) => emit('update', { palette: v })"
           />
         </template>
       </SettingsCard>
