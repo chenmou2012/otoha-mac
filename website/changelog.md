@@ -19,6 +19,7 @@ Otoha V2 架构首个正式版本（Linux Fcitx5 便携包随附 `otoha-runtime`
 - **编译期 Git Commit Hash 构建版本号与目录溯源**：`otoha-runtime`、`otohactl`、`otoha-studio` 与 `libotoha.so` / `libotohaui.so` 启动日志统一携带 SemVer 2.0.0 构建元数据（`0.5.0+g<7位hash>`，本地有已跟踪未提交改动时附 `.dirty`）；Rust 侧版本比较统一采用 `semver::Version::cmp_precedence()` 忽略 `+build`，匿名遥测自动剥离 `+build`；在线目录 `AppReleaseEntry` 新增可选 `git_commit` 字段并在 Studio 更新页展示。
 - **统一安装与原子热升级入口（`otohactl apply-bundle`）**：将 `install.sh`、`otohactl update apply` 与 Otoha Studio 应用升级收口到单一 `otohactl apply-bundle` 实现，支持系统 Fcitx5 插件批量单次 Polkit/sudo 提权、文件未变化时跳过提权以及健康检查失败自动回滚。
 - **零网络共享服务层与 8-Crate 零网络审计**：抽离零网络 `otoha-svc` 供 `otoha-ctl` 与 `otoha-studio` 共用，CI 编译期零网络审计覆盖全部 8 个核心与客户端 crate（`otoha-rt`、`otoha-session`、`otoha-ui-renderer`、`otoha-storage`、`otoha-protocol`、`otoha-svc`、`otoha-ctl`、`otoha-studio`）。
+- **社区贡献 macOS 体验增强（PR #7）**：合并社区贡献者将 `otoha-ui-renderer` 纯 Rust Fluent 2 候选框移植至 macOS、恢复 `launchd` 服务托管、离线内嵌模型探测、由内向外 ad-hoc 签名与双 App 打包脚本的改动，并整合接入 `otoha-svc`。
 
 ### 变更（Changed）
 - **自动更新安全阀收紧**：`can_auto_update_app()` 同时校验 `$OTOHA_HOME/install-manifest.json` 与 `current_exe` 位于 `$OTOHA_HOME` 目录内，避免非自托管安装误触发原地覆盖。

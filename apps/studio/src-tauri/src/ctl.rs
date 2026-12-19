@@ -1,7 +1,7 @@
 //! Otoha Studio 异步 IPC 与宿主机服务托管桥接层（零网络，底层复用 `otoha-svc`）。
 //!
-//! 与 `otohactl` 共享同一套 `systemd --user` 托管、自定义 `OTOHA_WORKER_SOCKET` 隔离、
-//! 可执行位探测与结构化错误码解析，杜绝 CLI 与图形面板行为漂移。
+//! 与 `otohactl` 共享同一套 `systemd --user`（Linux）/ `launchd`（macOS）托管、自定义
+//! `OTOHA_WORKER_SOCKET` 隔离、可执行位探测与结构化错误码解析，杜绝 CLI 与图形面板行为漂移。
 //!
 //! 许可证：GPL-3.0-or-later
 
@@ -65,7 +65,7 @@ pub async fn ensure_runtime_online() -> Result<()> {
     .map_err(|e| anyhow!("拉起守护进程任务异常：{e}"))?
 }
 
-/// 平滑重启本地 `otoha-runtime` 守护进程（遵循自定义端点隔离，优先 `systemd --user`，回退 IPC shutdown + 拉起）。
+/// 平滑重启本地 `otoha-runtime` 守护进程（遵循自定义端点隔离，优先平台服务托管，回退 IPC shutdown + 拉起）。
 pub async fn restart_runtime_service() -> Result<String> {
     let ep = endpoint();
     tokio::task::spawn_blocking(move || service::restart_runtime(&ep))

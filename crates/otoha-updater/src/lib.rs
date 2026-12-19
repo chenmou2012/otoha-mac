@@ -56,6 +56,18 @@ use std::{
 };
 use tokio::sync::broadcast;
 
+/// 按当前操作系统生成不支持内建自动更新时的升级引导文案。
+fn unsupported_app_update_message(os: &str) -> String {
+    if os == "macos" {
+        "macOS 社区版暂不支持内建程序自动更新，请通过对应的 macOS 发行包或 Homebrew 升级（模型仍支持在推理中心直接热更新）".to_owned()
+    } else {
+        format!(
+            "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：{}",
+            crate::platform::linux_upgrade_command_hint()
+        )
+    }
+}
+
 pub(crate) const MAX_AUTO_MODEL_FAILURES: u32 = 3;
 pub(crate) const MAX_CATALOG_RESPONSE_BYTES: usize = 1024 * 1024;
 
@@ -1078,10 +1090,7 @@ impl UpdaterService {
         F: FnMut(UpdateProgressEvent),
     {
         if !can_auto_update_app() {
-            let msg = format!(
-                "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：{}",
-                crate::platform::linux_upgrade_command_hint()
-            );
+            let msg = unsupported_app_update_message(current_os());
             return Err(anyhow::Error::new(UpdaterError::unsupported(msg)));
         }
 
@@ -1187,10 +1196,7 @@ impl UpdaterService {
     /// 对照已验签目录二次校验本地暂存程序包，返回已验签路径与校验值供前台 `otohactl apply-bundle` 执行落盘与提权。
     pub fn prepare_staged_app_update(&self, version: &str) -> Result<PreparedAppUpdate> {
         if !can_auto_update_app() {
-            let msg = format!(
-                "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：{}",
-                crate::platform::linux_upgrade_command_hint()
-            );
+            let msg = unsupported_app_update_message(current_os());
             return Err(anyhow::Error::new(UpdaterError::unsupported(msg)));
         }
         let (staged, auth_asset) = {
@@ -1279,5 +1285,21 @@ impl UpdaterService {
         g.state = next_state;
         g.last_error = None;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod platform_hint_tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_update_message_matches_os() {
+        let mac_msg = unsupported_app_update_message("macos");
+        assert!(mac_msg.contains("macOS"));
+        assert!(mac_msg.contains("Homebrew"));
+        assert!(!mac_msg.contains("install.sh"));
+
+        let linux_msg = unsupported_app_update_message("linux");
+        assert!(linux_msg.contains("install.sh"));
     }
 }
