@@ -141,8 +141,7 @@ export default defineConfig({
             { text: "OMP v2.0 原生模型包规范", link: "/spec/omp-v2" },
             { text: "OLP v1.0 独立词库包规范", link: "/spec/olp-v1" },
             { text: "ORP v1.0 可编程规则包规范", link: "/spec/orp-v1" },
-            { text: "OMP v1.0 经典模型包规范", link: "/spec/omp-v1" },
-            { text: "更新、双签名与遥测协议", link: "/spec/update-protocol" },
+            { text: "更新、签名与遥测协议", link: "/spec/update-protocol" },
           ],
         },
         {
@@ -194,7 +193,6 @@ export default defineConfig({
           "spec/omp-v2.md": "docs/MODEL_STANDARD_V2.md",
           "spec/olp-v1.md": "docs/LEXICON_STANDARD_V1.md",
           "spec/orp-v1.md": "docs/RULE_STANDARD_V1.md",
-          "spec/omp-v1.md": "docs/MODEL_STANDARD.md",
           "spec/update-protocol.md": "docs/UPDATE_PROTOCOL.md",
           "spec/contributing.md": "CONTRIBUTING.md",
           "security/policy.md": "SECURITY.md",

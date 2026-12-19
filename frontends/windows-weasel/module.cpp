@@ -180,14 +180,14 @@ OTOHA_RIME_EXPORT void otoha_rime_set_sensitive(uintptr_t id, int sensitive) noe
   }
 }
 
-/// 轻量 C ABI 导出：查询当前 Otoha 候选栏方向配置（1=vertical，0=horizontal，-1=非 Otoha 方案）。
+/// 轻量 C ABI 导出：查询当前 Otoha 候选栏方向配置（固定横排 0，-1=非 Otoha 方案）。
 OTOHA_RIME_EXPORT int otoha_rime_query_layout_vertical(uintptr_t id) noexcept {
   try {
     std::lock_guard<std::recursive_mutex> lk(g_rt.mu);
     auto session = rime::Service::instance().GetSession(id);
     if (!session || !is_otoha_schema(session->schema())) return -1;
     (void)g_rt.ensure_synced(false);
-    return (g_rt.cfg.candidate_nav_mode == "vertical") ? 1 : 0;
+    return 0;
   } catch (...) {
     return -1;
   }

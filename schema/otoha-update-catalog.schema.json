@@ -9,20 +9,20 @@
   "properties": {
     "sig_format": {
       "type": "string",
-      "enum": ["ed25519", "openpgp"],
-      "default": "ed25519",
-      "description": "签名体系：ed25519（裸 64 字节 Base64 签名）或 openpgp（GPG ASCII Armored 分离签名）。"
+      "const": "openpgp",
+      "default": "openpgp",
+      "description": "签名体系：固定为 openpgp（GPG ASCII Armored 分离签名）。"
     },
     "key_id": {
       "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "pattern": "^[A-Za-z0-9._-]+$",
-      "description": "ed25519 模式为公钥短标识；openpgp 模式为 40 位十六进制主密钥指纹。"
+      "minLength": 40,
+      "maxLength": 40,
+      "pattern": "^[0-9A-Fa-f]{40}$",
+      "description": "40 位十六进制 OpenPGP 主密钥指纹。"
     },
     "signature": {
       "type": "string",
-      "description": "ed25519 模式为对 payload 原文 UTF-8 字节签名的标准 Base64；openpgp 模式为 gpg --armor --detach-sign 生成的 ASCII Armored 签名块。",
+      "description": "gpg --armor --detach-sign 对 payload 原文 UTF-8 字节生成的 ASCII Armored 分离签名块。",
       "minLength": 80,
       "maxLength": 16384
     },
@@ -375,35 +375,10 @@
         "dismissible": { "type": "boolean" }
       }
     },
-    "shortLexiconOnlyFlag": {
-      "type": "object",
-      "deprecated": true,
-      "description": "已废弃的向后兼容字段：v0.5+ 客户端解析时忽略该开关，仅保留协议 Schema 兼容。",
-      "required": ["enabled"],
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "description": "历史临时开关（已废弃，不再触发短词跳过神经推理）。"
-        },
-        "max_chars": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 4,
-          "default": 2,
-          "description": "历史短词阈值字段（已废弃，1~4 字）。"
-        }
-      }
-    },
     "featureFlags": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {
-        "short_lexicon_only": {
-          "$ref": "#/$defs/shortLexiconOnlyFlag",
-          "deprecated": true
-        }
-      }
+      "properties": {}
     },
     "catalogPayload": {
       "type": "object",

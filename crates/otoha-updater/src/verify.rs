@@ -1,4 +1,4 @@
-//! 更新目录 Ed25519 验签、多版本唯一首选不变式、防回放检查与文件 SHA-256 校验。
+//! 更新目录 OpenPGP 验签、多版本唯一首选不变式、防回放检查与文件 SHA-256 校验。
 //!
 //! 许可证：GPL-3.0-or-later
 
@@ -10,9 +10,7 @@ use crate::{
     },
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chrono::{DateTime, Utc};
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use otoha_protocol::validation::{is_valid_model_id, is_valid_pack_id, is_valid_sha256_hex};
 use otoha_storage::pgp_common::{
     format_fingerprint_hex, is_key_expired, is_subkey_revoked, latest_primary_self_sig,
@@ -32,39 +30,24 @@ use std::{
     path::Path,
 };
 
-/// 编译期可注入的受信任 Ed25519 公钥表 JSON（格式 `{"key_id":"<base64_32B>"}`）。
+/// 编译期可注入的受信任 OpenPGP (GPG) 公钥表 JSON（格式 `{"<40位主指纹>":"-----BEGIN PGP PUBLIC KEY BLOCK-----..."}`）。
 ///
 /// 建议线上同时预埋常用发版钥与冷备应急钥两把公钥，便于私钥遗失时平滑轮换。
-const COMPILE_TIME_PUBKEYS_JSON: Option<&str> = option_env!("OTOHA_UPDATE_PUBKEYS_JSON");
-
-/// 编译期可注入的受信任 OpenPGP (GPG) 公钥表 JSON（格式 `{"<40位主指纹>":"-----BEGIN PGP PUBLIC KEY BLOCK-----..."}`）。
 const COMPILE_TIME_PGP_KEYS_JSON: Option<&str> = option_env!("OTOHA_UPDATE_PGP_KEYS_JSON");
 
 /// 编译期可注入的默认更新服务基址（HTTPS）。
 pub const COMPILE_TIME_UPDATE_BASE_URL: Option<&str> = option_env!("OTOHA_UPDATE_BASE_URL");
 
-/// 双签名体系受信任公钥集合（同时支持 Ed25519 与 OpenPGP / GPG，可预埋主钥 + 冷备应急钥）。
+/// OpenPGP / GPG 受信任公钥环（可预埋主钥 + 冷备应急钥）。
 #[derive(Debug, Clone, Default)]
 pub struct TrustedKeyRing {
-    /// `key_id -> Base64 32 字节原始 Ed25519 公钥`
-    pub ed25519_keys: BTreeMap<String, String>,
     /// `40 位大写十六进制主指纹 -> ASCII Armored PGP 公钥块`
     pub pgp_keys: BTreeMap<String, String>,
 }
 
-/// 返回内置受信任公钥环（合并编译期注入的 Ed25519 与 OpenPGP 公钥）。
+/// 返回内置受信任 OpenPGP 公钥环。
 pub fn default_trusted_key_ring() -> TrustedKeyRing {
     let mut ring = TrustedKeyRing::default();
-    if let Some(raw) = COMPILE_TIME_PUBKEYS_JSON
-        && let Ok(parsed) = serde_json::from_str::<BTreeMap<String, String>>(raw)
-    {
-        for (k, v) in parsed {
-            if !k.trim().is_empty() && !v.trim().is_empty() {
-                ring.ed25519_keys
-                    .insert(k.trim().to_owned(), v.trim().to_owned());
-            }
-        }
-    }
     if let Some(raw) = COMPILE_TIME_PGP_KEYS_JSON
         && let Ok(parsed) = serde_json::from_str::<BTreeMap<String, String>>(raw)
     {
@@ -122,41 +105,6 @@ pub(crate) fn is_safe_model_id(id: &str) -> bool {
 /// 严格校验 OLP / ORP 包标识（委托 `otoha_protocol::validation::is_valid_pack_id`）。
 pub(crate) fn is_safe_pack_id(id: &str) -> bool {
     is_valid_pack_id(id)
-}
-
-fn verify_ed25519_envelope(
-    envelope: &SignedCatalogEnvelope,
-    trusted_keys: &BTreeMap<String, String>,
-) -> Result<()> {
-    let pub_b64 = trusted_keys.get(&envelope.key_id).ok_or_else(|| {
-        anyhow::Error::new(UpdaterError::signature_invalid(format!(
-            "未信任的 Ed25519 公钥标识：{}",
-            envelope.key_id
-        )))
-    })?;
-
-    let pub_bytes = BASE64
-        .decode(pub_b64.trim())
-        .context("内置 Ed25519 公钥 Base64 解码失败")?;
-    let pub_arr: [u8; 32] = pub_bytes
-        .try_into()
-        .map_err(|_| anyhow!("内置 Ed25519 公钥长度必须为 32 字节"))?;
-    let verifying_key =
-        VerifyingKey::from_bytes(&pub_arr).context("内置 Ed25519 公钥格式无效")?;
-
-    let sig_bytes = BASE64
-        .decode(envelope.signature.trim())
-        .context("目录签名 Base64 解码失败")?;
-    let sig_arr: [u8; 64] = sig_bytes
-        .try_into()
-        .map_err(|_| anyhow!("目录 Ed25519 签名长度必须为 64 字节"))?;
-    let signature = Signature::from_bytes(&sig_arr);
-
-    verifying_key.verify(envelope.payload.as_bytes(), &signature).map_err(|_| {
-        anyhow::Error::new(UpdaterError::signature_invalid(
-            "目录 Ed25519 签名校验失败，载荷可能被篡改",
-        ))
-    })
 }
 
 fn verify_openpgp_envelope(
@@ -262,18 +210,20 @@ fn verify_openpgp_envelope(
     bail!("目录 OpenPGP 签名校验失败：签名不匹配有效且未过期的受信任主密钥或签名子密钥")
 }
 
-/// 验证目录签名信封（自动兼容 Ed25519 与 OpenPGP / GPG）、解析载荷并强制校检防回放序号与唯一首选不变式。
+/// 验证 OpenPGP / GPG 目录签名信封、解析载荷并强制校检防回放序号与唯一首选不变式。
 pub fn verify_catalog_envelope_with_keys(
     envelope: &SignedCatalogEnvelope,
     trusted_keys: &TrustedKeyRing,
     min_seq: u64,
     allow_loopback_http: bool,
 ) -> Result<CatalogPayload> {
-    match envelope.sig_format.as_str() {
-        "" | "ed25519" => verify_ed25519_envelope(envelope, &trusted_keys.ed25519_keys)?,
-        "openpgp" => verify_openpgp_envelope(envelope, &trusted_keys.pgp_keys)?,
-        other => bail!("不支持的目录签名格式：{other}"),
+    if envelope.sig_format != "openpgp" {
+        return Err(anyhow::Error::new(UpdaterError::signature_invalid(format!(
+            "不支持的目录签名格式（仅支持 openpgp）：{}",
+            envelope.sig_format
+        ))));
     }
+    verify_openpgp_envelope(envelope, &trusted_keys.pgp_keys)?;
 
     let catalog: CatalogPayload =
         serde_json::from_str(&envelope.payload).context("解析目录 JSON 载荷失败")?;

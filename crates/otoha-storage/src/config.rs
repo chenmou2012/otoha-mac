@@ -45,7 +45,6 @@ impl ConfigStore {
             },
             Err(_) => RuntimeConfig::default(),
         };
-        cfg.migrate_legacy_decoding_defaults();
         if !initial_model_id.is_empty() {
             cfg.active_model_id = initial_model_id;
         }

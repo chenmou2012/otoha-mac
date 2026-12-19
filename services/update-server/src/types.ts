@@ -136,16 +136,7 @@ export interface AnnouncementEntry {
   dismissible: boolean;
 }
 
-export interface ShortLexiconOnlyFlag {
-  /** 是否开启临时短词传统词库直出开关（<= max_chars 字跳过神经推理）。 */
-  enabled: boolean;
-  /** 远程下发的默认字数上限（合法范围 1~4，默认 2）。 */
-  max_chars?: number;
-}
-
-export interface FeatureFlags {
-  short_lexicon_only?: ShortLexiconOnlyFlag | null;
-}
+export type FeatureFlags = Record<string, never>;
 
 export interface CatalogPayload {
   schema_version: 1;
@@ -171,7 +162,7 @@ export interface CatalogPayload {
   feature_flags?: FeatureFlags;
 }
 
-export type SignatureFormat = "ed25519" | "openpgp";
+export type SignatureFormat = "openpgp";
 
 export interface SignedCatalogEnvelope {
   sig_format?: SignatureFormat;
@@ -222,7 +213,6 @@ export interface D1DatabaseLike {
 export interface Env {
   DB: D1DatabaseLike;
   ADMIN_API_TOKEN?: string;
-  TRUSTED_PUBLIC_KEYS_JSON?: string;
   TRUSTED_PGP_FINGERPRINTS_JSON?: string;
   CATALOG_CACHE_MAX_AGE?: string;
 }

@@ -236,7 +236,6 @@ for rel in [
     "packaging/default-model.json",
     "packaging/default-lexicons.json",
     "tools/install.sh",
-    "tools/stage-default-model.sh",
 ]:
     txt = read_text(rel)
     for lineno, line in enumerate(txt.splitlines(), 1):

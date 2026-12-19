@@ -25,9 +25,7 @@ use self::{
     download::{build_http_client, download_verified_asset},
     error::UpdaterError,
     platform::{can_auto_update_app, current_arch, current_os},
-    state::{
-        UpdaterPersistedState, migrate_legacy_studio_updater_if_needed, mutate_persisted_state,
-    },
+    state::{UpdaterPersistedState, load_state_from_disk, mutate_persisted_state},
     sync::FetchCatalogResult,
     types::{
         AnnouncementEntry, AppReleaseEntry, BinaryAsset, CatalogPayload, ConsentSubmission,
@@ -153,7 +151,8 @@ impl UpdaterService {
         trusted_keys: TrustedKeyRing,
         allow_loopback_http: bool,
     ) -> Result<Self> {
-        let (cfg, mut state) = migrate_legacy_studio_updater_if_needed(&config_store, &state_path)?;
+        let cfg = config_store.snapshot().1.updater;
+        let mut state = load_state_from_disk(&state_path, cfg.telemetry_enabled);
 
         if let Some(staged) = &state.staged_app_update
             && (!PathBuf::from(&staged.path).is_file()
@@ -225,11 +224,8 @@ impl UpdaterService {
         self.poll_interval_secs
     }
 
-    pub fn trusted_key_count(&self) -> (usize, usize) {
-        (
-            self.trusted_keys.ed25519_keys.len(),
-            self.trusted_keys.pgp_keys.len(),
-        )
+    pub fn trusted_key_count(&self) -> usize {
+        self.trusted_keys.pgp_keys.len()
     }
 
     /// 广播并缓存最新一条下载/导入进度事件（供 RPC 轮询与流式订阅读取）。
@@ -1275,13 +1271,5 @@ impl UpdaterService {
         g.state = next_state;
         g.last_error = None;
         Ok(())
-    }
-
-    /// 旧版兼容入口：守护进程受 `NoNewPrivileges=true` 沙箱约束不再直接执行提权落盘，请由前台 `otohactl apply-bundle` 执行。
-    pub fn apply_staged_app_update(&self, version: &str, _relaunch_studio: bool) -> Result<String> {
-        let _ = self.prepare_staged_app_update(version)?;
-        Err(anyhow::Error::new(UpdaterError::unsupported(
-            "后台守护进程不再直接执行提权升级，请使用新版 Otoha Studio、终端运行 otohactl update apply 或 install.sh 完成升级",
-        )))
     }
 }

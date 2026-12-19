@@ -98,7 +98,6 @@ const mockConfig: RuntimeConfig = {
   max_segmentation_paths: 4,
   second_sentence_margin: 1.8,
   second_sentence_margin_auto: true,
-  decoding_defaults_migrated: true,
   effective_beam_width: 4,
   model_recommended_beam_width: 4,
   effective_beam_prune_gap: 5.5,
@@ -117,9 +116,7 @@ const mockConfig: RuntimeConfig = {
   comma_period_paging: false,
   select_char_brackets: true,
   brace_punct_mode: "corner",
-  candidate_nav_mode: "horizontal",
   candidate_page_size: 7,
-  inline_preedit: false,
   candidate_underline: true,
   tools_enabled: {
     datetime: true,

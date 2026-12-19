@@ -403,31 +403,6 @@ pub(super) fn handle_control_plane_message<W: Write + Send + 'static>(
             }
             true
         }
-        Message::UpdaterApplyApp {
-            version,
-            relaunch_studio,
-        } => {
-            match shared
-                .updater
-                .apply_staged_app_update(&version, relaunch_studio)
-            {
-                Ok(message) => {
-                    let snap = shared.updater.snapshot();
-                    reply_writer(
-                        writer,
-                        &json!({
-                            "type": "updater_apply_app",
-                            "ok": true,
-                            "version": version,
-                            "message": message,
-                            "snapshot": snap,
-                        }),
-                    );
-                }
-                Err(e) => reply_writer(writer, &updater_err_json("updater_apply_app", e)),
-            }
-            true
-        }
         _ => false,
     }
 }

@@ -4,26 +4,76 @@
 
 use crate::*;
 use crate::{types::SignedCatalogEnvelope, verify::hex_sha256_bytes};
-use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use ed25519_dalek::{Signer, SigningKey};
+use pgp::{
+    composed::{ArmorOptions, DetachedSignature, KeyType, SecretKeyParamsBuilder, SignedSecretKey},
+    crypto::hash::HashAlgorithm,
+    types::{KeyDetails, KeyVersion, Password},
+};
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-fn make_signed_envelope(
-    signing_key: &SigningKey,
-    key_id: &str,
-    payload_val: serde_json::Value,
-) -> SignedCatalogEnvelope {
-    let payload = serde_json::to_string(&payload_val).unwrap();
-    let sig = signing_key.sign(payload.as_bytes());
-    SignedCatalogEnvelope {
-        sig_format: "ed25519".to_owned(),
-        key_id: key_id.to_owned(),
-        signature: BASE64.encode(sig.to_bytes()),
-        payload,
+struct TestPgpSigner {
+    secret_key: SignedSecretKey,
+    primary_fpr: String,
+    armored_pub: String,
+}
+
+impl TestPgpSigner {
+    fn generate() -> Self {
+        let mut rng = rand::thread_rng();
+        let params = SecretKeyParamsBuilder::default()
+            .version(KeyVersion::V4)
+            .key_type(KeyType::Ed25519Legacy)
+            .can_certify(true)
+            .can_sign(true)
+            .primary_user_id("Otoha Test <test@otoha.local>".into())
+            .passphrase(None)
+            .build()
+            .unwrap();
+        let secret_key = params.generate(&mut rng).unwrap();
+        let public_key = secret_key.to_public_key();
+        let armored_pub = public_key.to_armored_string(ArmorOptions::default()).unwrap();
+        let primary_fpr: String = public_key
+            .primary_key
+            .fingerprint()
+            .as_bytes()
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect();
+        Self {
+            secret_key,
+            primary_fpr,
+            armored_pub,
+        }
+    }
+
+    fn trusted_key_ring(&self) -> TrustedKeyRing {
+        let mut ring = TrustedKeyRing::default();
+        ring.pgp_keys
+            .insert(self.primary_fpr.clone(), self.armored_pub.clone());
+        ring
+    }
+
+    fn sign_envelope(&self, payload_val: serde_json::Value) -> SignedCatalogEnvelope {
+        let mut rng = rand::thread_rng();
+        let payload = serde_json::to_string(&payload_val).unwrap();
+        let detached = DetachedSignature::sign_binary_data(
+            &mut rng,
+            &self.secret_key.primary_key,
+            &Password::empty(),
+            HashAlgorithm::Sha256,
+            payload.as_bytes(),
+        )
+        .unwrap();
+        SignedCatalogEnvelope {
+            sig_format: "openpgp".to_owned(),
+            key_id: self.primary_fpr.clone(),
+            signature: detached.to_armored_string(ArmorOptions::default()).unwrap(),
+            payload,
+        }
     }
 }
 
@@ -208,17 +258,14 @@ async fn spawn_mock_server(
 }
 
 #[tokio::test]
-async fn opt_in_gate_ed25519_verification_mirror_fallback_and_pinning_work() {
-    let mut rng = rand_core::OsRng;
-    let signing_key = SigningKey::generate(&mut rng);
-    let pub_b64 = BASE64.encode(signing_key.verifying_key().to_bytes());
-    let mut keys = TrustedKeyRing::default();
-    keys.ed25519_keys.insert("k1".to_owned(), pub_b64);
+async fn opt_in_gate_openpgp_verification_mirror_fallback_and_pinning_work() {
+    let signer = TestPgpSigner::generate();
+    let keys = signer.trusted_key_ring();
 
     let omp_bytes = b"fake-omp-zstd-payload-for-sha256-verification".to_vec();
     let placeholder_env = Arc::new(Mutex::new(SignedCatalogEnvelope {
-        sig_format: "ed25519".into(),
-        key_id: "k1".into(),
+        sig_format: "openpgp".into(),
+        key_id: signer.primary_fpr.clone(),
         signature: String::new(),
         payload: String::new(),
     }));
@@ -226,7 +273,7 @@ async fn opt_in_gate_ed25519_verification_mirror_fallback_and_pinning_work() {
         spawn_mock_server(placeholder_env.clone(), omp_bytes.clone()).await;
 
     let catalog_v1 = make_sample_catalog(2, &base_url, &omp_bytes, "0.4.1");
-    *placeholder_env.lock().unwrap() = make_signed_envelope(&signing_key, "k1", catalog_v1);
+    *placeholder_env.lock().unwrap() = signer.sign_envelope(catalog_v1);
 
     let tmp = std::env::temp_dir().join(format!("otoha-upd-test-{}", uuid::Uuid::new_v4()));
     let cfg_store = Arc::new(otoha_storage::config::ConfigStore::load(
@@ -320,7 +367,7 @@ async fn opt_in_gate_ed25519_verification_mirror_fallback_and_pinning_work() {
 
     // 7. 服务端回放旧序号 seq=1 目录必须被拒绝
     let old_cat = make_sample_catalog(1, &base_url, &omp_bytes, "0.4.0");
-    *placeholder_env.lock().unwrap() = make_signed_envelope(&signing_key, "k1", old_cat);
+    *placeholder_env.lock().unwrap() = signer.sign_envelope(old_cat);
     assert!(svc.check_now("otoha-20261129a-pro", "0.4.0", true).await.is_err());
 
     let _ = std::fs::remove_dir_all(&tmp);
@@ -498,107 +545,60 @@ fn openpgp_detached_signature_with_signing_subkey_verifies_and_rejects_tamper() 
 }
 
 #[tokio::test]
-async fn remote_feature_flags_sync_preserves_local_override_and_validates_range() {
-    let mut rng = rand_core::OsRng;
-    let signing_key = SigningKey::generate(&mut rng);
-    let pub_b64 = BASE64.encode(signing_key.verifying_key().to_bytes());
-    let mut keys = TrustedKeyRing::default();
-    keys.ed25519_keys.insert("k1".to_owned(), pub_b64);
+async fn remote_feature_flags_sync_ignores_unknown_legacy_fields() {
+    let signer = TestPgpSigner::generate();
+    let keys = signer.trusted_key_ring();
 
     let omp_bytes = b"fake-omp-feature-flag-test".to_vec();
     let placeholder_env = Arc::new(Mutex::new(SignedCatalogEnvelope {
-        sig_format: "ed25519".into(),
-        key_id: "k1".into(),
+        sig_format: "openpgp".into(),
+        key_id: signer.primary_fpr.clone(),
         signature: String::new(),
         payload: String::new(),
     }));
     let (base_url, _, _) = spawn_mock_server(placeholder_env.clone(), omp_bytes.clone()).await;
 
-    // 兼容解析服务端旧版 feature_flags.short_lexicon_only 字段（新客户端安全忽略未知字段）
+    // 兼容解析服务端旧版未知 feature_flags 字段（新客户端安全忽略未知字段）
     let mut cat_off = make_sample_catalog(2, &base_url, &omp_bytes, "0.4.0");
     cat_off["feature_flags"] = json!({
         "short_lexicon_only": { "enabled": false }
     });
-    let env_off = make_signed_envelope(&signing_key, "k1", cat_off);
+    let env_off = signer.sign_envelope(cat_off);
     let verified_off = verify_catalog_envelope_with_keys(&env_off, &keys, 0, true).unwrap();
     assert_eq!(verified_off.catalog_seq, 2);
 }
 
 #[test]
-fn legacy_studio_updater_splits_into_config_and_state() {
-    let tmp = std::env::temp_dir().join(format!("otoha-mig-test-{}", uuid::Uuid::new_v4()));
+fn updater_settings_patch_preserves_pinned_model_and_progress_channel() {
+    let tmp = std::env::temp_dir().join(format!("otoha-upd-cfg-test-{}", uuid::Uuid::new_v4()));
     let cfg_dir = tmp.join("config");
     let state_dir = tmp.join("state");
     std::fs::create_dir_all(&cfg_dir).unwrap();
-    let legacy_path = cfg_dir.join("studio_updater.json");
     let config_path = cfg_dir.join("config.json");
     let state_path = state_dir.join("updater_state.json");
 
-    std::fs::write(
-        &legacy_path,
-        serde_json::to_vec_pretty(&json!({
-            "consent_decided": true,
-            "update_check_enabled": true,
-            "telemetry_enabled": true,
-            "client_id": "11111111-2222-4333-8444-555555555555",
-            "auto_update_model": false,
-            "model_update_scope": "current_track",
-            "channel": "beta",
-            "pinned_model_id": "otoha-20261129a-pro",
-            "previous_model_id": "otoha-20261110",
-            "last_verified_seq": 7,
-            "dismissed_announcement_ids": ["ann-1"]
-        }))
-        .unwrap(),
-    )
-    .unwrap();
-
     let cfg_store = Arc::new(otoha_storage::config::ConfigStore::load(
-        config_path.clone(),
+        config_path,
         String::new(),
     ));
     let svc = UpdaterService::new_custom(
         cfg_store,
-        state_path.clone(),
+        state_path,
         tmp.join("cache"),
-        "0.4.1".to_owned(),
+        "0.5.0-rc.2".to_owned(),
         String::new(),
         TrustedKeyRing::default(),
         true,
     )
     .unwrap();
 
-    let snap = svc.snapshot();
-    assert!(snap.settings.consent_decided);
-    assert!(snap.settings.update_check_enabled);
-    assert!(snap.settings.telemetry_enabled);
-    assert!(!snap.settings.auto_update_model);
-    assert_eq!(snap.settings.model_update_scope, "current_track");
-    assert_eq!(snap.settings.channel, "beta");
-    assert_eq!(
-        snap.settings.pinned_model_id.as_deref(),
-        Some("otoha-20261129a-pro")
-    );
-    assert_eq!(
-        snap.settings.client_id.as_deref(),
-        Some("11111111-2222-4333-8444-555555555555")
-    );
-    assert_eq!(
-        snap.settings.previous_model_id.as_deref(),
-        Some("otoha-20261110")
-    );
-    assert_eq!(snap.verified_catalog_seq, 7);
-
-    // 验证主配置 config.json 与运行态 updater_state.json 已分离落盘，且旧文件保留未删
-    assert!(legacy_path.is_file());
-    assert!(config_path.is_file());
-    assert!(state_path.is_file());
-    let main_cfg_raw = std::fs::read_to_string(&config_path).unwrap();
-    assert!(main_cfg_raw.contains("otoha-20261129a-pro"));
-    assert!(!main_cfg_raw.contains("11111111-2222-4333-8444-555555555555"));
-    let state_raw = std::fs::read_to_string(&state_path).unwrap();
-    assert!(state_raw.contains("11111111-2222-4333-8444-555555555555"));
-    assert!(state_raw.contains("\"last_verified_seq\": 7"));
+    svc.submit_consent(ConsentSubmission {
+        update_check_enabled: true,
+        telemetry_enabled: true,
+        auto_update_model: Some(false),
+    })
+    .unwrap();
+    svc.note_manual_model_switch("otoha-20261129a-pro");
 
     // 回归验证：更新通道与遥测开关时，不得误清空已有的 pinned_model_id 与 custom_endpoint
     svc.update_settings(UpdaterSettingsPatch {
@@ -668,21 +668,19 @@ impl crate::poller::UpdaterHostCallbacks for DummyHost {
 async fn poller_cycle_releases_busy_state_and_classifies_errors() {
     use crate::error::{UpdaterError, UpdaterErrorCode};
 
-    let signing_key = SigningKey::from_bytes(&[19u8; 32]);
-    let pub_b64 = BASE64.encode(signing_key.verifying_key().to_bytes());
-    let mut keys = TrustedKeyRing::default();
-    keys.ed25519_keys.insert("k1".to_owned(), pub_b64);
+    let signer = TestPgpSigner::generate();
+    let keys = signer.trusted_key_ring();
 
     let omp_bytes = b"workflow-lock-test-omp".to_vec();
     let env_slot = Arc::new(Mutex::new(SignedCatalogEnvelope {
-        key_id: "k1".to_owned(),
-        sig_format: "ed25519".to_owned(),
+        key_id: signer.primary_fpr.clone(),
+        sig_format: "openpgp".to_owned(),
         signature: String::new(),
         payload: String::new(),
     }));
     let (base_url, _cat_hits, _hb) = spawn_mock_server(env_slot.clone(), omp_bytes.clone()).await;
     let cat = make_sample_catalog(2, &base_url, &omp_bytes, "0.4.0");
-    *env_slot.lock().unwrap() = make_signed_envelope(&signing_key, "k1", cat);
+    *env_slot.lock().unwrap() = signer.sign_envelope(cat);
 
     let tmp = std::env::temp_dir().join(format!("otoha-wf-lock-{}", uuid::Uuid::new_v4()));
     let cfg_store = Arc::new(otoha_storage::config::ConfigStore::load(
@@ -816,14 +814,10 @@ fn openpgp_primary_signing_key_rejects_tampered_payload() {
 
 #[test]
 fn catalog_invariants_reject_zero_size_mismatched_preferred_bad_channel_and_bad_filename() {
-    let signing_key = SigningKey::from_bytes(&[9u8; 32]);
-    let mut keys = TrustedKeyRing::default();
-    keys.ed25519_keys.insert(
-        "k1".to_owned(),
-        BASE64.encode(signing_key.verifying_key().to_bytes()),
-    );
+    let signer = TestPgpSigner::generate();
+    let keys = signer.trusted_key_ring();
     let omp_bytes = b"sample-omp-inv".to_vec();
-    let sign = |val: serde_json::Value| make_signed_envelope(&signing_key, "k1", val);
+    let sign = |val: serde_json::Value| signer.sign_envelope(val);
 
     // 1. catalog_seq == 0 拒绝，catalog_seq == 1 允许
     let c_seq1 = make_sample_catalog(1, "https://dl.otoha.example", &omp_bytes, "0.4.1");
@@ -915,16 +909,8 @@ async fn http_client_blocks_redirect_downgrade_to_non_https_host() {
 
 #[test]
 fn catalog_olp_orp_verification_and_auto_pack_upgrade_selection_work() {
-    use std::collections::BTreeMap;
-
-    let sk = SigningKey::from_bytes(&[7u8; 32]);
-    let pub_b64 = BASE64.encode(sk.verifying_key().to_bytes());
-    let mut keys = BTreeMap::new();
-    keys.insert("k1".to_owned(), pub_b64);
-    let ring = TrustedKeyRing {
-        ed25519_keys: keys,
-        pgp_keys: BTreeMap::new(),
-    };
+    let signer = TestPgpSigner::generate();
+    let ring = signer.trusted_key_ring();
 
     let mut cat = make_sample_catalog(3, "https://dl.otoha.test", b"fake-omp", "0.4.1");
     cat["lexicons"] = json!({
@@ -981,7 +967,7 @@ fn catalog_olp_orp_verification_and_auto_pack_upgrade_selection_work() {
         }]
     });
 
-    let env = make_signed_envelope(&sk, "k1", cat.clone());
+    let env = signer.sign_envelope(cat.clone());
     let verified = verify_catalog_envelope_with_keys(&env, &ring, 0, false).unwrap();
     assert_eq!(verified.lexicons.releases.len(), 1);
     assert_eq!(verified.rules.releases.len(), 1);
@@ -989,12 +975,12 @@ fn catalog_olp_orp_verification_and_auto_pack_upgrade_selection_work() {
     // 校验非法 ORP 权限与越界体积必被拒绝
     let mut bad_perm = cat.clone();
     bad_perm["rules"]["releases"][0]["permissions"] = json!(["read_app_context", "exec_shell"]);
-    let bad_env = make_signed_envelope(&sk, "k1", bad_perm);
+    let bad_env = signer.sign_envelope(bad_perm);
     assert!(verify_catalog_envelope_with_keys(&bad_env, &ring, 0, false).is_err());
 
     let mut bad_size = cat.clone();
     bad_size["rules"]["releases"][0]["size_bytes"] = json!(32 * 1024 * 1024);
-    let bad_size_env = make_signed_envelope(&sk, "k1", bad_size);
+    let bad_size_env = signer.sign_envelope(bad_size);
     assert!(verify_catalog_envelope_with_keys(&bad_size_env, &ring, 0, false).is_err());
 
     // 校验已安装 OLP/ORP 自动升级筛选逻辑
@@ -1048,12 +1034,8 @@ fn catalog_olp_orp_verification_and_auto_pack_upgrade_selection_work() {
 async fn cached_catalog_downloads_respect_offline_consent_gate() {
     use crate::error::{UpdaterError, UpdaterErrorCode};
 
-    let signing_key = SigningKey::from_bytes(&[23u8; 32]);
-    let mut keys = TrustedKeyRing::default();
-    keys.ed25519_keys.insert(
-        "k1".to_owned(),
-        BASE64.encode(signing_key.verifying_key().to_bytes()),
-    );
+    let signer = TestPgpSigner::generate();
+    let keys = signer.trusted_key_ring();
     let omp_bytes = b"offline-gate-test-omp".to_vec();
     let mut cat = make_sample_catalog(4, "https://dl.otoha.test", &omp_bytes, "0.4.1");
     cat["lexicons"] = json!({
@@ -1089,7 +1071,7 @@ async fn cached_catalog_downloads_respect_offline_consent_gate() {
             "mirrors": [{"name": "primary", "url": "https://dl.otoha.test/a.orp", "priority": 1}]
         }]
     });
-    let env = make_signed_envelope(&signing_key, "k1", cat);
+    let env = signer.sign_envelope(cat);
     let verified = verify_catalog_envelope_with_keys(&env, &keys, 0, false).unwrap();
 
     let tmp = std::env::temp_dir().join(format!("otoha-upd-gate-{}", uuid::Uuid::new_v4()));

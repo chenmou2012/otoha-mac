@@ -582,12 +582,6 @@ pub enum Message {
         #[serde(default)]
         version: Option<String>,
     },
-    /// 旧版兼容消息：程序落盘与提权已收口至前台 `otohactl apply-bundle`。
-    UpdaterApplyApp {
-        version: String,
-        #[serde(default)]
-        relaunch_studio: bool,
-    },
     /// 查询当前内存中的更新下载/导入进度快照。
     UpdaterProgress,
     Diagnostics,

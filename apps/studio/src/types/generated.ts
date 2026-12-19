@@ -125,10 +125,6 @@ beam_prune_gap_auto: boolean, max_segmentation_paths: number, second_sentence_ma
  */
 second_sentence_margin_auto: boolean, 
 /**
- * 内部一次性迁移标记：将未改动过的旧版固定默认值（`beam_width = 5` 等）平滑迁为跟随模型推荐。
- */
-decoding_defaults_migrated: boolean, 
-/**
  * 派生只读字段：当前实际生效的束宽（由运行时结合活跃模型清单与用户配置刷新）。
  */
 effective_beam_width: number, 
@@ -177,17 +173,9 @@ select_char_brackets: boolean,
  */
 brace_punct_mode: BracePunctMode, 
 /**
- * 候选导航模式：`horizontal`（左右选词）| `vertical`（上下选词，左右移光标）
- */
-candidate_nav_mode: "horizontal" | "vertical", 
-/**
  * 候选栏每页显示的候选词个数（范围 `3..=9`，默认 `7`）
  */
 candidate_page_size: number, 
-/**
- * 是否在宿主文本框内显示行内预编辑（保留旧字段兼容，已固定关闭）
- */
-inline_preedit: boolean, 
 /**
  * 双拼候选窗顶部预编辑显示风格：`expanded`（展开完整全拼，默认）| `compact`（紧凑双拼原码分段）
  */
@@ -257,7 +245,7 @@ active_sae_patches: Record<string, string>,
  */
 updater: UpdaterConfig, };
 
-export type ConfigPatch = { enabled?: boolean, input_scheme?: string, beam_width?: number, beam_prune_gap?: number, beam_prune_gap_auto?: boolean, max_segmentation_paths?: number, second_sentence_margin?: number, second_sentence_margin_auto?: boolean, max_word_candidates?: number, partial_completion_enabled?: boolean, abbr_pinyin_enabled?: boolean, sentence_cycle_key?: "tab" | "grave" | "off", sentence_cycle_diff_badge?: boolean, sentence_cycle_hint_margin?: number, sentence_cycle_hint_delay_ms?: number, traditional_chinese?: boolean, punct_auto_commit?: boolean, punct_auto_commit_keys?: Array<string>, smart_number_punct?: boolean, comma_period_paging?: boolean, select_char_brackets?: boolean, brace_punct_mode?: BracePunctMode, candidate_nav_mode?: "horizontal" | "vertical", candidate_page_size?: number, inline_preedit?: boolean, double_pinyin_preedit_mode?: "expanded" | "compact", candidate_underline?: boolean, tools_enabled?: ToolsConfig, stats_enabled?: boolean, learning_enabled?: boolean, context_disambiguation_enabled?: boolean, privacy_mode?: boolean, auto_app_mode_enabled?: boolean, app_mode_overrides?: Record<string, "zh" | "en">, excluded_apps?: Array<string>, stats_excluded_apps?: Array<string>, trace_capture?: TraceCaptureConfigPatch, enabled_lexicon_packs?: Array<string>, enabled_rule_packs?: Array<string>, rule_pack_settings?: Record<string, Record<string, unknown>>, updater?: UpdaterConfigPatch, };
+export type ConfigPatch = { enabled?: boolean, input_scheme?: string, beam_width?: number, beam_prune_gap?: number, beam_prune_gap_auto?: boolean, max_segmentation_paths?: number, second_sentence_margin?: number, second_sentence_margin_auto?: boolean, max_word_candidates?: number, partial_completion_enabled?: boolean, abbr_pinyin_enabled?: boolean, sentence_cycle_key?: "tab" | "grave" | "off", sentence_cycle_diff_badge?: boolean, sentence_cycle_hint_margin?: number, sentence_cycle_hint_delay_ms?: number, traditional_chinese?: boolean, punct_auto_commit?: boolean, punct_auto_commit_keys?: Array<string>, smart_number_punct?: boolean, comma_period_paging?: boolean, select_char_brackets?: boolean, brace_punct_mode?: BracePunctMode, candidate_page_size?: number, double_pinyin_preedit_mode?: "expanded" | "compact", candidate_underline?: boolean, tools_enabled?: ToolsConfig, stats_enabled?: boolean, learning_enabled?: boolean, context_disambiguation_enabled?: boolean, privacy_mode?: boolean, auto_app_mode_enabled?: boolean, app_mode_overrides?: Record<string, "zh" | "en">, excluded_apps?: Array<string>, stats_excluded_apps?: Array<string>, trace_capture?: TraceCaptureConfigPatch, enabled_lexicon_packs?: Array<string>, enabled_rule_packs?: Array<string>, rule_pack_settings?: Record<string, Record<string, unknown>>, updater?: UpdaterConfigPatch, };
 
 export type LearnedEntry = { pinyin_key: string, word: string, abbr_key: string, explicit_count: number, default_count: number, required_count: number, reject_count: number, consecutive_rejects: number, 
 /**

@@ -186,29 +186,6 @@ print_fcitx5_install_hint() {
   esac
 }
 
-cleanup_legacy_update_timer() {
-  xdg_config="${XDG_CONFIG_HOME:-$HOME/.config}"
-  unit_dir="$xdg_config/systemd/user"
-  had_legacy=0
-  if [ -f "$unit_dir/otoha-update.timer" ] || [ -f "$unit_dir/otoha-update.service" ] || [ -L "$unit_dir/timers.target.wants/otoha-update.timer" ]; then
-    had_legacy=1
-  fi
-  if command -v systemctl >/dev/null 2>&1; then
-    systemctl --user disable --now otoha-update.timer >/dev/null 2>&1 || true
-    systemctl --user stop otoha-update.service >/dev/null 2>&1 || true
-  fi
-  rm -f \
-    "$unit_dir/otoha-update.timer" \
-    "$unit_dir/otoha-update.service" \
-    "$unit_dir/timers.target.wants/otoha-update.timer"
-  if [ "$had_legacy" -eq 1 ]; then
-    if command -v systemctl >/dev/null 2>&1; then
-      systemctl --user daemon-reload >/dev/null 2>&1 || true
-    fi
-    log_info "已停用并清理旧版 systemd 定时任务 otoha-update.timer（v0.5.0 起已整合进 otoha-runtime 守护进程）。"
-  fi
-}
-
 has_any_installed_model() {
   xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}"
   for root in "$OTOHA_HOME/models" "$xdg_data/otoha/models"; do
@@ -324,7 +301,6 @@ uninstall_linux() {
   elif command -v otohactl >/dev/null 2>&1; then
     otohactl service uninstall >/dev/null 2>&1 || true
   fi
-  cleanup_legacy_update_timer
 
   manifest="$OTOHA_HOME/install-manifest.json"
   sys_addon=""
@@ -426,9 +402,6 @@ install_linux() {
   if [ "$install_mode" = "user_only" ]; then
     need_relogin=1
   fi
-
-  # 升级时自动清理旧版 otoha-update.timer / otoha-update.service
-  cleanup_legacy_update_timer
 
   # 预解包自包含基础模型（已有 OMP v2.0 模型时跳过重下）
   ensure_linux_base_model "$OTOHA_HOME/current/bin/otoha-runtime" "$work_dir"

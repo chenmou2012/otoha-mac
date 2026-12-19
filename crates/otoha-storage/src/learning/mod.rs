@@ -620,41 +620,29 @@ mod tests {
     }
 
     #[test]
-    fn legacy_db_migration_drops_single_chars_and_old_pick_entries() {
-        let (dir, db_path) = temp_db("migrate");
+    fn open_rw_database_prunes_single_chars_zero_explicit_and_expired_observations() {
+        let (dir, db_path) = temp_db("prune");
         {
-            let conn = Connection::open(&db_path).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE learned_phrases (
-                    pinyin_key TEXT NOT NULL,
-                    word TEXT NOT NULL,
-                    abbr_key TEXT NOT NULL,
-                    explicit_count INTEGER NOT NULL DEFAULT 0,
-                    default_count INTEGER NOT NULL DEFAULT 0,
-                    origin TEXT NOT NULL DEFAULT 'pick',
-                    created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL,
-                    PRIMARY KEY (pinyin_key, word)
-                );
-                CREATE TABLE personal_bigrams (
-                    prev_word TEXT NOT NULL,
-                    word TEXT NOT NULL,
-                    count INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL,
-                    PRIMARY KEY (prev_word, word)
-                ) WITHOUT ROWID;
-                INSERT INTO learned_phrases VALUES ('wo', '我', 'w', 0, 5, 'pick', 100, 9999999999);
-                INSERT INTO learned_phrases VALUES ('jin tian', '今天', 'jt', 2, 3, 'pick', 100, 9999999999);
-                INSERT INTO learned_phrases VALUES ('yin yu', '音羽', 'yy', 2, 0, 'segment', 100, 9999999999);
-                INSERT INTO personal_bigrams VALUES ('我', '今天', 3, 9999999999);",
-            )
+            let conn = db::open_rw_database(&db_path).unwrap();
+            let now = unix_now_secs();
+            let expired_obs = now - crate::learning::types::OBSERVATION_EXPIRY_SECS - 60;
+            conn.execute_batch(&format!(
+                "INSERT INTO learned_phrases
+                    (pinyin_key, word, abbr_key, explicit_count, default_count, required_count, reject_count, consecutive_rejects, origin, created_at, updated_at)
+                 VALUES
+                    ('wo', '我', 'w', 2, 0, 2, 0, 0, 'oov_segment', {now}, {now}),
+                    ('ling ci', '零次', 'lc', 0, 5, 2, 0, 0, 'oov_segment', {now}, {now}),
+                    ('guo qi', '过期', 'gq', 1, 0, 2, 0, 0, 'oov_segment', {expired_obs}, {expired_obs}),
+                    ('yin yu', '音羽', 'yy', 2, 0, 2, 0, 0, 'oov_segment', {now}, {now});"
+            ))
             .unwrap();
         }
         let conn = db::open_rw_database(&db_path).unwrap();
         let idx = db::load_index_from_conn(&conn).unwrap();
-        assert!(idx.lookup_exact("wo").is_empty(), "单字应被迁移清理");
-        assert!(idx.lookup_exact("jin tian").is_empty(), "旧版常见 pick 词应被迁移清理");
-        assert_eq!(idx.lookup_exact("yin yu").len(), 1, "旧版分段造词「音羽」应平滑保留");
+        assert!(idx.lookup_exact("wo").is_empty(), "单字应被清理");
+        assert!(idx.lookup_exact("ling ci").is_empty(), "零显式选词记录应被清理");
+        assert!(idx.lookup_exact("guo qi").is_empty(), "过期观察态应被清理");
+        assert_eq!(idx.lookup_exact("yin yu").len(), 1, "有效已生效词条应保留");
         let _ = fs::remove_dir_all(&dir);
     }
 

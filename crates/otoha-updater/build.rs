@@ -4,6 +4,5 @@
 
 fn main() {
     println!("cargo:rerun-if-env-changed=OTOHA_UPDATE_BASE_URL");
-    println!("cargo:rerun-if-env-changed=OTOHA_UPDATE_PUBKEYS_JSON");
     println!("cargo:rerun-if-env-changed=OTOHA_UPDATE_PGP_KEYS_JSON");
 }

@@ -192,9 +192,7 @@ class MockRuntimeServer {
                         : (brace_punct_mode_.load() == 2 ? "halfwidth" : "corner")},
                    {"comma_period_paging", false},
                    {"select_char_brackets", true},
-                   {"candidate_nav_mode", vertical_nav_.load() ? "vertical" : "horizontal"},
                    {"candidate_page_size", 5},
-                   {"inline_preedit", false},
                    {"candidate_underline", true},
                    {"tools_enabled", {{"calculator", true}, {"unicode", true}}},
                    {"stats_enabled", true},
@@ -416,7 +414,6 @@ class MockRuntimeServer {
   std::atomic<bool> corrupt_next_compose_{false};
   std::atomic<bool> smart_number_punct_{true};
   std::atomic<int> brace_punct_mode_{0};
-  std::atomic<bool> vertical_nav_{false};
   std::atomic<bool> stats_exclude_testapp_{false};
   std::atomic<bool> privacy_mode_{false};
   std::atomic<bool> learning_enabled_{true};

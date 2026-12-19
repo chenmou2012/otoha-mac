@@ -87,9 +87,9 @@ fi
 
 # v0.5.0+ 已切换为纯 Rust 原生推理后端（OMP v2.0），不再内嵌 ONNX Runtime 动态库。
 
-echo "[3/5] 预解包默认自包含基础模型..."
+echo "[3/5] 检查基础模型目录..."
 if [[ "$BUNDLE_MODEL" -eq 1 ]]; then
-  bash "$ROOT/tools/stage-default-model.sh" "$RESOURCES_DIR/models" --runtime-bin "$MACOS_BIN_DIR/otoha-runtime"
+  echo "    提示：请提前将 OMP v2.0 模型目录放置于 $RESOURCES_DIR/models 或在首次启动后经 Otoha Studio 导入。"
 else
   echo "    已通过 --no-bundle-model 跳过基础模型内嵌。"
 fi

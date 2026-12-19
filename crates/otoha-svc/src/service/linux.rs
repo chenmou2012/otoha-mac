@@ -21,8 +21,6 @@ const WORKER_SERVICE_TEMPLATE: &str =
     include_str!("../../../../packaging/systemd/otoha-worker.service");
 
 pub const WORKER_UNIT: &str = "otoha-worker.service";
-const LEGACY_UPDATE_SERVICE_UNIT: &str = "otoha-update.service";
-const LEGACY_UPDATE_TIMER_UNIT: &str = "otoha-update.timer";
 
 pub fn is_executable_file(path: &Path) -> bool {
     path.metadata()
@@ -318,19 +316,6 @@ pub fn install_services() -> Result<String> {
     );
     sync_user_unit(WORKER_UNIT, &worker_content, use_sys_worker)?;
 
-    // 自动清理旧版独立更新定时器（v0.5 起由 otoha-runtime 内建 6h 后台轮询替代）
-    if has_systemd_user_bus() {
-        let _ = run_systemctl(&["disable", "--now", LEGACY_UPDATE_TIMER_UNIT]);
-    }
-    if let Some(dir) = user_systemd_dir() {
-        for legacy in [LEGACY_UPDATE_TIMER_UNIT, LEGACY_UPDATE_SERVICE_UNIT] {
-            let p = dir.join(legacy);
-            if p.is_file() {
-                let _ = fs::remove_file(p);
-            }
-        }
-    }
-
     if !has_systemd_user_bus() {
         return Ok("已写入用户级 systemd 单元文件（当前会话未检测到 systemd --user，跳过立即启用）".to_owned());
     }
@@ -343,15 +328,12 @@ pub fn install_services() -> Result<String> {
 
 pub fn uninstall_services() -> Result<String> {
     if has_systemd_user_bus() {
-        let _ = run_systemctl(&["disable", "--now", LEGACY_UPDATE_TIMER_UNIT]);
         let _ = run_systemctl(&["disable", "--now", WORKER_UNIT]);
     }
     if let Some(dir) = user_systemd_dir() {
-        for unit in [LEGACY_UPDATE_TIMER_UNIT, LEGACY_UPDATE_SERVICE_UNIT, WORKER_UNIT] {
-            let p = dir.join(unit);
-            if p.is_file() {
-                let _ = fs::remove_file(p);
-            }
+        let p = dir.join(WORKER_UNIT);
+        if p.is_file() {
+            let _ = fs::remove_file(p);
         }
     }
     if has_systemd_user_bus() {

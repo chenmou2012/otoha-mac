@@ -52,17 +52,6 @@ pub fn write_atomic_json_private<T: Serialize>(path: &Path, value: &T) -> Result
     otoha_protocol::fs_util::atomic_write_json_private(path, value)
 }
 
-/// 原子更新历史 `~/.local/share/otoha/model` 软链指向目标模型目录。
-pub fn update_model_symlink(link: &Path, target: &Path) {
-    if let Err(e) = otoha_protocol::fs_util::atomic_swap_symlink(link, target) {
-        eprintln!(
-            "otoha-rt: 原子切换模型软链失败（{} -> {}）：{e}",
-            link.display(),
-            target.display()
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

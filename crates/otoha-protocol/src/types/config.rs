@@ -36,9 +36,6 @@ fn default_sentence_cycle_hint_delay_ms() -> u32 {
 fn default_input_scheme() -> String {
     "full_pinyin".to_owned()
 }
-fn default_candidate_nav_mode() -> String {
-    "horizontal".to_owned()
-}
 fn default_double_pinyin_preedit_mode() -> String {
     "expanded".to_owned()
 }
@@ -149,9 +146,6 @@ pub struct RuntimeConfig {
     /// 是否跟随模型清单推荐的 `second_sentence_margin`（用户显式修改 `second_sentence_margin` 时自动置为 `false`）。
     #[serde(default = "default_true")]
     pub second_sentence_margin_auto: bool,
-    /// 内部一次性迁移标记：将未改动过的旧版固定默认值（`beam_width = 5` 等）平滑迁为跟随模型推荐。
-    #[serde(default)]
-    pub decoding_defaults_migrated: bool,
     /// 派生只读字段：当前实际生效的束宽（由运行时结合活跃模型清单与用户配置刷新）。
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
@@ -204,17 +198,10 @@ pub struct RuntimeConfig {
     /// 中文标点态下 `{`/`}`（`Shift+[` / `Shift+]`）的映射样式：`corner`（「」）、`double_corner`（『』）或 `halfwidth`（{}）
     #[serde(default)]
     pub brace_punct_mode: BracePunctMode,
-    /// 候选导航模式：`horizontal`（左右选词）| `vertical`（上下选词，左右移光标）
-    #[serde(default = "default_candidate_nav_mode")]
-    #[cfg_attr(feature = "ts-export", ts(type = "\"horizontal\" | \"vertical\""))]
-    pub candidate_nav_mode: String,
     /// 候选栏每页显示的候选词个数（范围 `3..=9`，默认 `7`）
     #[serde(default = "default_candidate_page_size")]
     #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub candidate_page_size: usize,
-    /// 是否在宿主文本框内显示行内预编辑（保留旧字段兼容，已固定关闭）
-    #[serde(default)]
-    pub inline_preedit: bool,
     /// 双拼候选窗顶部预编辑显示风格：`expanded`（展开完整全拼，默认）| `compact`（紧凑双拼原码分段）
     #[serde(default = "default_double_pinyin_preedit_mode")]
     #[cfg_attr(feature = "ts-export", ts(type = "\"expanded\" | \"compact\""))]
@@ -291,7 +278,6 @@ impl Default for RuntimeConfig {
             max_segmentation_paths: default_max_seg_paths(),
             second_sentence_margin: default_second_margin(),
             second_sentence_margin_auto: true,
-            decoding_defaults_migrated: true,
             effective_beam_width: 5,
             model_recommended_beam_width: 5,
             effective_beam_prune_gap: default_beam_prune_gap(),
@@ -310,9 +296,7 @@ impl Default for RuntimeConfig {
             comma_period_paging: false,
             select_char_brackets: true,
             brace_punct_mode: BracePunctMode::default(),
-            candidate_nav_mode: default_candidate_nav_mode(),
             candidate_page_size: default_candidate_page_size(),
-            inline_preedit: false,
             double_pinyin_preedit_mode: default_double_pinyin_preedit_mode(),
             candidate_underline: true,
             tools_enabled: ToolsConfig::default(),
@@ -378,9 +362,6 @@ impl RuntimeConfig {
         }
         self.sentence_cycle_hint_margin = self.sentence_cycle_hint_margin.clamp(0.0, 3.0);
         self.sentence_cycle_hint_delay_ms = self.sentence_cycle_hint_delay_ms.clamp(0, 2000);
-        // 固定横排候选栏与候选窗内预编辑（保留旧字段反序列化兼容，统一归一化为 horizontal / false）
-        self.candidate_nav_mode = default_candidate_nav_mode();
-        self.inline_preedit = false;
         let dp_mode = self.double_pinyin_preedit_mode.trim().to_ascii_lowercase();
         self.double_pinyin_preedit_mode = match dp_mode.as_str() {
             "expanded" | "compact" => dp_mode,
@@ -479,7 +460,6 @@ impl RuntimeConfig {
 
     /// 将 `ConfigPatch` 增量应用到当前配置并执行合法性归一化。
     pub fn apply_patch(&mut self, patch: ConfigPatch) {
-        self.migrate_legacy_decoding_defaults();
         if let Some(v) = patch.enabled {
             self.enabled = v;
         }
@@ -548,14 +528,8 @@ impl RuntimeConfig {
         if let Some(v) = patch.brace_punct_mode {
             self.brace_punct_mode = v;
         }
-        if let Some(v) = patch.candidate_nav_mode {
-            self.candidate_nav_mode = v;
-        }
         if let Some(v) = patch.candidate_page_size {
             self.candidate_page_size = v;
-        }
-        if let Some(v) = patch.inline_preedit {
-            self.inline_preedit = v;
         }
         if let Some(v) = patch.double_pinyin_preedit_mode {
             self.double_pinyin_preedit_mode = v;
@@ -612,20 +586,6 @@ impl RuntimeConfig {
             self.updater.apply_patch(u);
         }
         self.sanitize();
-    }
-
-    /// 对未执行过解码默认值迁移的旧版 `config.json`，把未改动过的旧固定默认值平滑迁为自动跟随模型推荐。
-    pub fn migrate_legacy_decoding_defaults(&mut self) {
-        if self.decoding_defaults_migrated {
-            return;
-        }
-        if self.beam_width == 5 {
-            self.beam_width = 0;
-        }
-        self.beam_prune_gap_auto = (self.beam_prune_gap - default_beam_prune_gap()).abs() < 1e-4;
-        self.second_sentence_margin_auto =
-            (self.second_sentence_margin - default_second_margin()).abs() < 1e-4;
-        self.decoding_defaults_migrated = true;
     }
 
     /// 判断当前是否允许读写本地用户输入习惯（开启全局隐私模式时强制停用）。
@@ -816,14 +776,8 @@ pub struct ConfigPatch {
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub brace_punct_mode: Option<BracePunctMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts-export", ts(optional, type = "\"horizontal\" | \"vertical\""))]
-    pub candidate_nav_mode: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional, type = "number"))]
     pub candidate_page_size: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts-export", ts(optional))]
-    pub inline_preedit: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts-export", ts(optional, type = "\"expanded\" | \"compact\""))]
     pub double_pinyin_preedit_mode: Option<String>,

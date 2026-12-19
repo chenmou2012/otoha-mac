@@ -9,7 +9,7 @@ pub mod worker;
 
 use crate::{
     composer::ComposeLruCache,
-    config::{ConfigStore, RuntimeConfig, default_config_path, default_data_dir},
+    config::{ConfigStore, RuntimeConfig, default_config_path},
     inference::{LoadedPack, list_models_multi},
     ipc,
     learning::{LearningStore, default_learning_db_path},
@@ -22,9 +22,8 @@ use crate::{
             list_installed_rule_packs, user_lexicons_dir, user_rules_dir,
         },
         store::{
-            build_model_search_dirs, find_model_dir_by_id, install_omp_into, is_valid_model_dir,
-            resolve_model_id_and_dir, unpack_pending_omp_in_dir, update_model_symlink,
-            user_models_dir,
+            build_model_search_dirs, find_model_dir_by_id, install_omp_into,
+            resolve_model_id_and_dir, unpack_pending_omp_in_dir, user_models_dir,
         },
     },
     paths::default_sae_patches_dir,
@@ -131,18 +130,9 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
 
     let user_dir = user_models_dir();
     let user_sae_patches_dir = default_sae_patches_dir();
-    let (model_search_dirs, model_symlink, mut model_opt, active_pack_opt, active_model_dir) =
+    let (model_search_dirs, mut model_opt, active_pack_opt, active_model_dir) =
         if auto_mode {
             unpack_pending_omp_in_dir(&user_dir);
-            let legacy_link = default_data_dir().join("model");
-            let legacy_symlink = if fs::symlink_metadata(&legacy_link)
-                .map(|m| m.file_type().is_symlink())
-                .unwrap_or(false)
-            {
-                Some(legacy_link.clone())
-            } else {
-                None
-            };
             let search_dirs = build_model_search_dirs(&user_dir, None);
 
             let mut candidates: Vec<(String, PathBuf)> = Vec::new();
@@ -155,13 +145,6 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
                 && let Some(dir) = find_model_dir_by_id(&search_dirs, sid)
             {
                 push_cand(sid.clone(), dir);
-            }
-            if legacy_symlink.is_some()
-                && let Ok(target_dir) = fs::canonicalize(&legacy_link)
-                && is_valid_model_dir(&target_dir)
-                && let Some(id) = target_dir.file_name().and_then(|s| s.to_str())
-            {
-                push_cand(id.to_owned(), target_dir);
             }
             for item in list_models_multi(&search_dirs, "", "")
                 .into_iter()
@@ -176,9 +159,6 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
                     .and_then(|pack| unpack_loaded_pack(pack, mid.clone(), &custom_keymap_path))
                 {
                     Ok((mdl, pack)) => {
-                        if let Some(ref link) = legacy_symlink {
-                            update_model_symlink(link, &mdir);
-                        }
                         loaded_triple = Some((mdl, pack, mdir));
                         break;
                     }
@@ -191,15 +171,13 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
                 }
             }
             match loaded_triple {
-                Some((mdl, pack, mdir)) => {
-                    (search_dirs, legacy_symlink, Some(mdl), Some(pack), Some(mdir))
-                }
+                Some((mdl, pack, mdir)) => (search_dirs, Some(mdl), Some(pack), Some(mdir)),
                 None => {
                     eprintln!(
                         "提示：未发现兼容当前 OtohaRuntime v{} 的 OMP v2.0 模型包，守护进程已进入无模型待机模式（请在 Otoha Studio 导入 .omp 模型包）",
                         RUNTIME_VERSION
                     );
-                    (search_dirs, legacy_symlink, None, None, None)
+                    (search_dirs, None, None, None)
                 }
             }
         } else {
@@ -209,27 +187,16 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
                 let search_dirs = build_model_search_dirs(&user_dir, dst.parent());
                 let (mdl, active_pack) =
                     unpack_loaded_pack(pack, model_id, &custom_keymap_path)?;
-                (search_dirs, None, Some(mdl), Some(active_pack), Some(dst))
+                (search_dirs, Some(mdl), Some(active_pack), Some(dst))
             } else {
-                let (arg_model_id, extra_dir, model_symlink) = resolve_model_id_and_dir(&model_arg);
+                let (arg_model_id, extra_dir) = resolve_model_id_and_dir(&model_arg);
                 let search_dirs = build_model_search_dirs(&user_dir, Some(&extra_dir));
-                let (pack, model_id, chosen_dir) = if model_symlink.is_some()
-                    && let Some(saved_id) = saved_model_id
-                    && let Some(saved_dir) = find_model_dir_by_id(&search_dirs, &saved_id)
-                    && let Ok(loaded) = LoadedPack::load(&saved_dir)
-                {
-                    if let Some(link) = &model_symlink {
-                        update_model_symlink(link, &saved_dir);
-                    }
-                    (loaded, saved_id, saved_dir)
-                } else {
-                    (LoadedPack::load(&model_arg)?, arg_model_id, model_arg)
-                };
+                let (pack, model_id, chosen_dir) =
+                    (LoadedPack::load(&model_arg)?, arg_model_id, model_arg);
                 let (mdl, active_pack) =
                     unpack_loaded_pack(pack, model_id, &custom_keymap_path)?;
                 (
                     search_dirs,
-                    model_symlink,
                     Some(mdl),
                     Some(active_pack),
                     Some(chosen_dir),
@@ -314,7 +281,6 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
         user_lexicons_dir: user_lexicons_dir(),
         user_rules_dir: user_rules_dir(),
         model_search_dirs,
-        model_symlink,
         active_clients: Arc::new(AtomicUsize::new(0)),
         shutdown_flag: Arc::new(AtomicBool::new(false)),
         started_at: Instant::now(),

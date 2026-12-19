@@ -2,8 +2,8 @@
 /**
  * 构建前单源同步脚本：
  * 1. 将仓库 docs/assets/ 中的矢量图标与截图同步至 website/public/assets/；
- * 2. 将仓库权威规范（ARCHITECTURE、MODEL_STANDARD_V2、MODEL_STANDARD、LEXICON_STANDARD_V1、
- *    RULE_STANDARD_V1、UPDATE_PROTOCOL、SECURITY）单源同步至 website/，
+ * 2. 将仓库权威规范（ARCHITECTURE、MODEL_STANDARD_V2、LEXICON_STANDARD_V1、
+ *    RULE_STANDARD_V1、UPDATE_PROTOCOL、CONTRIBUTING、SECURITY）单源同步至 website/，
  *    并将指向仓库内其他文件的相对链接转换为站内路由或 GitHub 规范外链，确保静态站零死链。
  *
  * 许可证：GPL-3.0-or-later
@@ -94,10 +94,6 @@ function rewriteRepoLinks(markdown) {
       `(${GITHUB_REPO}/blob/main/schema/otoha-update-catalog.schema.json)`,
     )
     .replaceAll(
-      "(../schema/otoha-model-manifest.schema.json)",
-      `(${GITHUB_REPO}/blob/main/schema/otoha-model-manifest.schema.json)`,
-    )
-    .replaceAll(
       "(../schema/otoha-model-manifest-v2.schema.json)",
       `(${GITHUB_REPO}/blob/main/schema/otoha-model-manifest-v2.schema.json)`,
     )
@@ -109,17 +105,14 @@ function rewriteRepoLinks(markdown) {
       "(../schema/otoha-rule-manifest-v1.schema.json)",
       `(${GITHUB_REPO}/blob/main/schema/otoha-rule-manifest-v1.schema.json)`,
     )
-    .replaceAll("(./MODEL_STANDARD.md)", "(/spec/omp-v1)")
     .replaceAll("(./MODEL_STANDARD_V2.md)", "(/spec/omp-v2)")
     .replaceAll("(./LEXICON_STANDARD_V1.md)", "(/spec/olp-v1)")
     .replaceAll("(./RULE_STANDARD_V1.md)", "(/spec/orp-v1)")
-    .replaceAll("(docs/MODEL_STANDARD.md)", "(/spec/omp-v1)")
     .replaceAll("(docs/MODEL_STANDARD_V2.md)", "(/spec/omp-v2)")
     .replaceAll("(docs/LEXICON_STANDARD_V1.md)", "(/spec/olp-v1)")
     .replaceAll("(docs/RULE_STANDARD_V1.md)", "(/spec/orp-v1)")
     .replaceAll("(docs/ARCHITECTURE.md)", "(/spec/architecture)")
     .replaceAll("(schema/otoha-model-manifest-v2.schema.json)", `(${GITHUB_REPO}/blob/main/schema/otoha-model-manifest-v2.schema.json)`)
-    .replaceAll("(schema/otoha-model-manifest.schema.json)", `(${GITHUB_REPO}/blob/main/schema/otoha-model-manifest.schema.json)`)
     .replaceAll("(CODE_OF_CONDUCT.md)", `(${GITHUB_REPO}/blob/main/CODE_OF_CONDUCT.md)`)
     .replaceAll("(AGENTS.md)", `(${GITHUB_REPO}/blob/main/AGENTS.md)`)
     .replaceAll("(.github/workflows/ci.yml)", `(${GITHUB_REPO}/blob/main/.github/workflows/ci.yml)`)
@@ -183,18 +176,6 @@ const SYNCED_DOCS = [
     sourceLabel: "docs/RULE_STANDARD_V1.md",
     extraIntro:
       `> 本文与仓库 [\`docs/RULE_STANDARD_V1.md\`](${GITHUB_REPO}/blob/main/docs/RULE_STANDARD_V1.md) 单源同步。配套 JSON Schema 见 [\`schema/otoha-rule-manifest-v1.schema.json\`](${GITHUB_REPO}/blob/main/schema/otoha-rule-manifest-v1.schema.json)。`,
-  },
-  {
-    src: path.join(repoRoot, "docs", "MODEL_STANDARD.md"),
-    dst: path.join(websiteRoot, "spec", "omp-v1.md"),
-    frontmatter: {
-      title: "OMP v1.0 与 OLEX v1 模型包规范",
-      description:
-        "Otoha 模型包标准（OMP v1.0）：tar+zstd 单文件归档布局、manifest.json 契约、ONNX v2 推理接口与 OLEX v1 经典词库规范。",
-    },
-    sourceLabel: "docs/MODEL_STANDARD.md",
-    extraIntro:
-      `> 本文与仓库 [\`docs/MODEL_STANDARD.md\`](${GITHUB_REPO}/blob/main/docs/MODEL_STANDARD.md) 单源同步。配套 JSON Schema 见 [\`schema/otoha-model-manifest.schema.json\`](${GITHUB_REPO}/blob/main/schema/otoha-model-manifest.schema.json)。`,
   },
   {
     src: path.join(repoRoot, "docs", "UPDATE_PROTOCOL.md"),

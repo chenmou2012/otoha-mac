@@ -196,7 +196,7 @@ pub enum ServiceCmd {
     Restart,
     /// 查看服务与内建后台轮询状态
     Status,
-    /// 安装并启用 systemd --user 单元（自动清理旧版 otoha-update.timer）
+    /// 安装并启用 systemd --user 单元
     Install,
     /// 停用并清理用户级 systemd 单元
     Uninstall,

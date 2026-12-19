@@ -5,7 +5,7 @@ description: 使用 Get-FileHash、sha256sum 与 gpg --verify 独立核验 Otoha
 
 # 独立核验 SHA-256 与 GPG 签名
 
-`otohactl` 内置了纯 Rust OpenPGP / Ed25519 自动验签与 SHA-256 校验逻辑。如果你希望不依赖 Otoha 自身工具，也可以用系统自带哈希命令和本机 `gpg` 对安装包、`.omp` 模型和线上更新目录做独立复核。
+`otoha-runtime`（`otoha-updater`）内置了纯 Rust OpenPGP 自动验签与 SHA-256 校验逻辑。如果你希望不依赖 Otoha 自身工具，也可以用系统自带哈希命令和本机 `gpg` 对安装包、`.omp` 模型和线上更新目录做独立复核。
 
 ## 1. 核验安装包与 `.omp` 模型 SHA-256
 

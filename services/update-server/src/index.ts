@@ -12,8 +12,6 @@ import {
   constantTimeEqual,
   isValidArmoredPgpSignature,
   parseTrustedPgpFingerprints,
-  parseTrustedPublicKeys,
-  verifyEd25519Signature,
 } from "./crypto.js";
 import { aggregateDaySummary, formatUtcDay, queryAdminStats, recordHeartbeat, shiftUtcDay } from "./stats.js";
 import type { Env, SignatureFormat, SignedCatalogEnvelope } from "./types.js";
@@ -157,7 +155,7 @@ async function handleGetCatalog(request: Request, env: Env, headOnly = false): P
   }
 
   const envelope: SignedCatalogEnvelope = {
-    sig_format: (row.sig_format === "openpgp" ? "openpgp" : "ed25519") as SignatureFormat,
+    sig_format: "openpgp",
     key_id: row.key_id,
     signature: row.signature,
     payload: row.payload,
@@ -227,37 +225,18 @@ async function handleAdminPublishCatalog(request: Request, env: Env, now: Date):
   }
   const { envelope } = envCheck;
 
-  const sigFormat: SignatureFormat = envelope.sig_format ?? "ed25519";
-  if (sigFormat === "openpgp") {
-    let trustedFprs: Set<string>;
-    try {
-      trustedFprs = parseTrustedPgpFingerprints(env.TRUSTED_PGP_FINGERPRINTS_JSON);
-    } catch (e) {
-      return jsonResponse({ ok: false, error: `OpenPGP 指纹配置错误：${String(e)}` }, 500);
-    }
-    if (!trustedFprs.has(envelope.key_id.toUpperCase())) {
-      return jsonResponse({ ok: false, error: `未信任的 OpenPGP 主密钥指纹：${envelope.key_id}` }, 400);
-    }
-    if (!isValidArmoredPgpSignature(envelope.signature)) {
-      return jsonResponse({ ok: false, error: "OpenPGP 分离签名块格式无效" }, 400);
-    }
-  } else {
-    let keys: Record<string, string>;
-    try {
-      keys = parseTrustedPublicKeys(env.TRUSTED_PUBLIC_KEYS_JSON);
-    } catch (e) {
-      return jsonResponse({ ok: false, error: `公钥配置错误：${String(e)}` }, 500);
-    }
-
-    const pubKey = keys[envelope.key_id];
-    if (!pubKey) {
-      return jsonResponse({ ok: false, error: `未知的签名公钥标识：${envelope.key_id}` }, 400);
-    }
-
-    const sigValid = await verifyEd25519Signature(pubKey, envelope.payload, envelope.signature);
-    if (!sigValid) {
-      return jsonResponse({ ok: false, error: "Ed25519 签名校验失败，拒绝发布" }, 400);
-    }
+  const sigFormat: SignatureFormat = "openpgp";
+  let trustedFprs: Set<string>;
+  try {
+    trustedFprs = parseTrustedPgpFingerprints(env.TRUSTED_PGP_FINGERPRINTS_JSON);
+  } catch (e) {
+    return jsonResponse({ ok: false, error: `OpenPGP 指纹配置错误：${String(e)}` }, 500);
+  }
+  if (!trustedFprs.has(envelope.key_id.toUpperCase())) {
+    return jsonResponse({ ok: false, error: `未信任的 OpenPGP 主密钥指纹：${envelope.key_id}` }, 400);
+  }
+  if (!isValidArmoredPgpSignature(envelope.signature)) {
+    return jsonResponse({ ok: false, error: "OpenPGP 分离签名块格式无效" }, 400);
   }
 
   const catCheck = validateCatalogPayload(envelope.payload);

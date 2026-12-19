@@ -14,7 +14,6 @@ use crate::{
     package::{
         manifest::{LexiconPolicy, RecommendedDecoding},
         rules::LexiconRulesOverlay,
-        store::update_model_symlink,
     },
     pinyin::{PinyinEngine, load_custom_double_pinyin, scheme_uses_semicolon_by_def},
     protocol::{ComposeRequest, ComposeResult, PredictRequest, PredictResult, VERSION},
@@ -241,7 +240,6 @@ pub struct RuntimeState {
     pub user_lexicons_dir: PathBuf,
     pub user_rules_dir: PathBuf,
     pub model_search_dirs: Vec<PathBuf>,
-    pub model_symlink: Option<PathBuf>,
     pub active_clients: Arc<AtomicUsize>,
     pub shutdown_flag: Arc<AtomicBool>,
     pub started_at: Instant,
@@ -429,9 +427,6 @@ impl RuntimeState {
             .map_err(|_| anyhow::anyhow!("推理工作线程未在超时内完成模型热切换"))?;
         let _ = self.config_store.set_active_model_id(model_id);
         self.sync_decoding_derived_flags();
-        if let Some(link) = &self.model_symlink {
-            update_model_symlink(link, target_dir);
-        }
         Ok(meta)
     }
 
@@ -659,7 +654,6 @@ pub(crate) mod tests {
             user_lexicons_dir: dir.join("lexicons"),
             user_rules_dir: dir.join("rules"),
             model_search_dirs: Vec::new(),
-            model_symlink: None,
             active_clients: Arc::new(AtomicUsize::new(0)),
             shutdown_flag: Arc::new(AtomicBool::new(false)),
             started_at: Instant::now(),

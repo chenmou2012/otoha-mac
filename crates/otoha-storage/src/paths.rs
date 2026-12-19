@@ -21,14 +21,6 @@ pub fn default_config_path() -> PathBuf {
     default_config_dir().join("config.json")
 }
 
-/// 返回旧版 `studio_updater.json` 路径（与主配置同目录，仅用于首次升级迁移）。
-pub fn legacy_studio_updater_path_for(config_path: &Path) -> PathBuf {
-    match config_path.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.join("studio_updater.json"),
-        _ => default_config_dir().join("studio_updater.json"),
-    }
-}
-
 /// 返回用户私有数据目录（`$XDG_DATA_HOME/otoha` 或 `~/.local/share/otoha`）。
 pub fn default_data_dir() -> PathBuf {
     otoha_rt::paths::default_data_dir()
@@ -116,9 +108,4 @@ pub fn set_private_file_permissions(path: &Path) -> Result<()> {
 /// 以原子临时文件替换方式写入 JSON 并限制为仅当前用户可读写（Unix `0600`）。
 pub fn write_atomic_json_private<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     otoha_rt::paths::write_atomic_json_private(path, value)
-}
-
-/// 原子更新历史 `~/.local/share/otoha/model` 软链指向目标模型目录。
-pub fn update_model_symlink(link: &Path, target: &Path) {
-    otoha_rt::paths::update_model_symlink(link, target);
 }

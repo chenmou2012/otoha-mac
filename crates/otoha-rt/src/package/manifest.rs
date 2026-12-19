@@ -144,43 +144,6 @@ pub struct ModelMetadata {
     pub homepage: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OnnxComponentSpec {
-    pub path: String,
-    pub sha256: String,
-    pub size_bytes: u64,
-    pub format: String,
-    #[serde(default)]
-    pub inputs: Vec<String>,
-    #[serde(default)]
-    pub outputs: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct LmHeadComponentSpec {
-    pub path: String,
-    pub sha256: String,
-    pub size_bytes: u64,
-    pub format: String,
-    pub layout: String,
-    pub rows: usize,
-    pub cols: usize,
-    pub has_bias: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ContextNullKComponentSpec {
-    pub path: String,
-    pub sha256: String,
-    pub size_bytes: u64,
-    pub format: String,
-    pub layers: usize,
-    #[serde(default)]
-    pub layer_order: Vec<String>,
-    pub heads: usize,
-    pub head_dim: usize,
-}
-
 /// OMP v2.0 单文件 SafeTensors 神经权重部件描述。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WeightsComponentSpec {
@@ -193,20 +156,7 @@ pub struct WeightsComponentSpec {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelComponents {
     pub neural_license: String,
-    /// OMP v1.0 ONNX 编码器部件（OMP v2.0 省略）。
-    #[serde(default)]
-    pub encoder: Option<OnnxComponentSpec>,
-    /// OMP v1.0 ONNX 解码器部件（OMP v2.0 省略）。
-    #[serde(default)]
-    pub decoder: Option<OnnxComponentSpec>,
-    #[serde(default)]
-    pub context_encoder: Option<OnnxComponentSpec>,
-    #[serde(default)]
-    pub context_null_k: Option<ContextNullKComponentSpec>,
-    /// OMP v1.0 外部词表输出头（OMP v2.0 内嵌于 `weights.safetensors`）。
-    #[serde(default)]
-    pub lm_head: Option<LmHeadComponentSpec>,
-    /// OMP v2.0 单文件 SafeTensors 权重包（OMP v1.0 省略）。
+    /// OMP v2.0 单文件 SafeTensors 权重包。
     #[serde(default)]
     pub weights: Option<WeightsComponentSpec>,
 }
@@ -484,8 +434,6 @@ pub struct OmpManifest {
     pub min_runtime_version: String,
     #[serde(default)]
     pub max_runtime_version: Option<String>,
-    #[serde(default)]
-    pub min_ort_api: u32,
     pub required_capabilities: Vec<String>,
     #[serde(default)]
     pub syllable_scheme: Option<String>,
@@ -494,7 +442,7 @@ pub struct OmpManifest {
     #[serde(default)]
     pub step: u64,
     pub components: ModelComponents,
-    /// OMP v1.0 必需内置词库；OMP v2.0 可选（省略时与外部 OLP v1.0 词库栈解耦）。
+    /// OMP v2.0 必需内嵌基础词库（外部 OLP v1.0 词库栈可叠加覆盖，卸载后回退）。
     #[serde(default)]
     pub lexicon: Option<LexiconBundleSpec>,
     #[serde(default)]
@@ -733,12 +681,6 @@ fn validate_omp_v2_arch(manifest: &OmpManifest) -> Result<()> {
         arch.family
     );
     ensure!(
-        manifest.components.encoder.is_none()
-            && manifest.components.decoder.is_none()
-            && manifest.components.context_encoder.is_none(),
-        "OMP v2.0 严禁在 components 中声明 .onnx 部件"
-    );
-    ensure!(
         arch.vocab_size == manifest.tokens.len() && (16..=65536).contains(&arch.vocab_size),
         "arch.vocab_size 与 tokens 长度不匹配或越界"
     );
@@ -895,7 +837,6 @@ mod tests {
             package_kind: Some("model".into()),
             min_runtime_version: min_rt.into(),
             max_runtime_version: max_rt.map(ToOwned::to_owned),
-            min_ort_api: 0,
             required_capabilities: caps.into_iter().map(ToOwned::to_owned).collect(),
             syllable_scheme: Some("otoha_pinyin_v1".into()),
             metadata: ModelMetadata {
@@ -911,11 +852,6 @@ mod tests {
             step: 100,
             components: ModelComponents {
                 neural_license: "Apache-2.0".into(),
-                encoder: None,
-                decoder: None,
-                context_encoder: None,
-                context_null_k: None,
-                lm_head: None,
                 weights: Some(WeightsComponentSpec {
                     path: "weights.safetensors".into(),
                     sha256: "1".repeat(64),

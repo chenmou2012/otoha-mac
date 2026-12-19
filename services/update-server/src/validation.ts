@@ -76,7 +76,6 @@ function isSafePackId(v: unknown): v is string {
 }
 const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]{1,160}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
-const KEY_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const PGP_FPR_RE = /^[0-9A-Fa-f]{40}$/;
 const ANN_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -135,28 +134,21 @@ function validateAsset(raw: unknown, ctx: string): string | null {
   return validateMirrors(a.mirrors, ctx);
 }
 
-/** 校验目录信封基本字段（兼容 Ed25519 与 OpenPGP / GPG 双签名体系）。 */
+/** 校验 OpenPGP 目录信封基本字段。 */
 export function validateSignedEnvelope(raw: unknown): { ok: true; envelope: SignedCatalogEnvelope } | { ok: false; error: string } {
   if (!isRecord(raw)) {
     return { ok: false, error: "请求体必须为 JSON 对象" };
   }
   const { sig_format, key_id, signature, payload } = raw;
-  const format = sig_format === undefined ? "ed25519" : sig_format;
-  if (format !== "ed25519" && format !== "openpgp") {
-    return { ok: false, error: "sig_format 仅支持 ed25519 或 openpgp" };
+  const format = sig_format === undefined ? "openpgp" : sig_format;
+  if (format !== "openpgp") {
+    return { ok: false, error: "sig_format 仅支持 openpgp" };
   }
-  if (typeof key_id !== "string" || !KEY_ID_RE.test(key_id)) {
-    return { ok: false, error: "key_id 格式非法" };
+  if (typeof key_id !== "string" || !PGP_FPR_RE.test(key_id)) {
+    return { ok: false, error: "key_id 必须为 40 位十六进制 OpenPGP 主密钥指纹" };
   }
-  if (format === "openpgp") {
-    if (!PGP_FPR_RE.test(key_id)) {
-      return { ok: false, error: "openpgp 模式下 key_id 必须为 40 位十六进制主密钥指纹" };
-    }
-    if (typeof signature !== "string" || signature.trim().length < 80 || signature.trim().length > 16384) {
-      return { ok: false, error: "openpgp 签名块长度非法" };
-    }
-  } else if (typeof signature !== "string" || signature.trim().length < 80 || signature.trim().length > 128) {
-    return { ok: false, error: "ed25519 signature 长度非法" };
+  if (typeof signature !== "string" || signature.trim().length < 80 || signature.trim().length > 16384) {
+    return { ok: false, error: "openpgp 签名块长度非法" };
   }
   if (typeof payload !== "string" || payload.length < 2 || payload.length > 512 * 1024) {
     return { ok: false, error: "payload 必须为非空字符串且不超过 512 KiB" };
@@ -164,8 +156,8 @@ export function validateSignedEnvelope(raw: unknown): { ok: true; envelope: Sign
   return {
     ok: true,
     envelope: {
-      sig_format: format,
-      key_id: format === "openpgp" ? key_id.toUpperCase() : key_id,
+      sig_format: "openpgp",
+      key_id: key_id.toUpperCase(),
       signature: signature.trim(),
       payload,
     },
@@ -645,38 +637,14 @@ export function validateCatalogPayload(payloadStr: string): { ok: true; catalog:
     }
   }
 
-  // 4. 校验可选远程特性开关（feature_flags）
+  // 4. 校验可选远程特性开关扩展槽（当前未启用远程开关，仅允许空对象 `{}`）
   if (raw.feature_flags !== undefined) {
     if (!isRecord(raw.feature_flags)) {
       return { ok: false, error: "feature_flags 必须为对象" };
     }
-    const allowedFlags = new Set(["short_lexicon_only"]);
-    for (const fk of Object.keys(raw.feature_flags)) {
-      if (!allowedFlags.has(fk)) {
-        return { ok: false, error: `feature_flags 包含未知开关：${fk}` };
-      }
-    }
-    const slo = raw.feature_flags.short_lexicon_only;
-    if (slo !== undefined && slo !== null) {
-      if (!isRecord(slo)) {
-        return { ok: false, error: "feature_flags.short_lexicon_only 必须为对象" };
-      }
-      if (typeof slo.enabled !== "boolean") {
-        return { ok: false, error: "feature_flags.short_lexicon_only.enabled 必须为布尔值" };
-      }
-      if (slo.max_chars !== undefined) {
-        if (
-          typeof slo.max_chars !== "number" ||
-          !Number.isInteger(slo.max_chars) ||
-          slo.max_chars < 1 ||
-          slo.max_chars > 4
-        ) {
-          return {
-            ok: false,
-            error: "feature_flags.short_lexicon_only.max_chars 必须为 1 到 4 之间的整数",
-          };
-        }
-      }
+    const unknownKeys = Object.keys(raw.feature_flags);
+    if (unknownKeys.length > 0) {
+      return { ok: false, error: `feature_flags 包含未知开关：${unknownKeys[0]}` };
     }
   }
 

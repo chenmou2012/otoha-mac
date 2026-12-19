@@ -1,4 +1,4 @@
-//! 更新器独占运行态与验签目录缓存（`updater_state.json`）及旧版 `studio_updater.json` 自动拆分迁移。
+//! 更新器独占运行态与验签目录缓存（`updater_state.json`）。
 //!
 //! 职责边界：
 //! - 用户可编辑的更新偏好持久化在主配置 `config.json::updater`（直接通过共享 `ConfigStore` 访问）；
@@ -9,11 +9,8 @@
 
 use crate::types::{SignedCatalogEnvelope, StagedAppUpdate, UpdaterSettingsView};
 use anyhow::Result;
-use otoha_protocol::types::{UpdaterConfig, UpdaterConfigPatch};
-use otoha_storage::{
-    config::ConfigStore,
-    paths::{legacy_studio_updater_path_for, write_atomic_json_private},
-};
+use otoha_protocol::types::UpdaterConfig;
+use otoha_storage::paths::write_atomic_json_private;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path, sync::Mutex};
 
@@ -88,62 +85,6 @@ impl UpdaterPersistedState {
     }
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct LegacyStudioUpdaterFile {
-    #[serde(default)]
-    consent_decided: bool,
-    #[serde(default)]
-    update_check_enabled: bool,
-    #[serde(default)]
-    telemetry_enabled: bool,
-    #[serde(default)]
-    client_id: Option<String>,
-    #[serde(default)]
-    last_telemetry_utc_day: Option<String>,
-    #[serde(default = "default_true")]
-    auto_update_model: bool,
-    #[serde(default = "default_scope")]
-    model_update_scope: String,
-    #[serde(default)]
-    auto_download_app_update: bool,
-    #[serde(default = "default_channel")]
-    channel: String,
-    #[serde(default)]
-    pinned_model_id: Option<String>,
-    #[serde(default)]
-    previous_model_id: Option<String>,
-    #[serde(default)]
-    last_auto_updated_model_id: Option<String>,
-    #[serde(default)]
-    last_verified_seq: u64,
-    #[serde(default)]
-    last_verified_published_at: Option<String>,
-    #[serde(default)]
-    last_checked_at: Option<String>,
-    #[serde(default)]
-    last_etag: Option<String>,
-    #[serde(default)]
-    dismissed_announcement_ids: Vec<String>,
-    #[serde(default)]
-    failed_model_attempts: BTreeMap<String, u32>,
-    #[serde(default)]
-    custom_endpoint: Option<String>,
-    #[serde(default)]
-    cached_envelope: Option<SignedCatalogEnvelope>,
-    #[serde(default)]
-    staged_app_update: Option<StagedAppUpdate>,
-}
-
-fn default_true() -> bool {
-    true
-}
-fn default_scope() -> String {
-    "preferred".to_owned()
-}
-fn default_channel() -> String {
-    "stable".to_owned()
-}
-
 /// 仅从磁盘加载 `updater_state.json`（不修改文件）。
 pub fn load_state_from_disk(state_path: &Path, telemetry_enabled: bool) -> UpdaterPersistedState {
     let mut st = fs::read(state_path)
@@ -152,76 +93,6 @@ pub fn load_state_from_disk(state_path: &Path, telemetry_enabled: bool) -> Updat
         .unwrap_or_default();
     st.sanitize(telemetry_enabled);
     st
-}
-
-/// 若检测到旧版 `studio_updater.json` 且尚未生成 `updater_state.json`，自动执行一次性拆分迁移。
-pub fn migrate_legacy_studio_updater_if_needed(
-    config_store: &ConfigStore,
-    state_path: &Path,
-) -> Result<(UpdaterConfig, UpdaterPersistedState)> {
-    let mut cfg = config_store.snapshot().1.updater;
-    if state_path.is_file() {
-        let st = load_state_from_disk(state_path, cfg.telemetry_enabled);
-        return Ok((cfg, st));
-    }
-
-    let legacy_path = legacy_studio_updater_path_for(config_store.path());
-    if !legacy_path.is_file() {
-        let st = load_state_from_disk(state_path, cfg.telemetry_enabled);
-        return Ok((cfg, st));
-    }
-
-    let Ok(raw) = fs::read(&legacy_path) else {
-        let st = load_state_from_disk(state_path, cfg.telemetry_enabled);
-        return Ok((cfg, st));
-    };
-    let Ok(legacy) = serde_json::from_slice::<LegacyStudioUpdaterFile>(&raw) else {
-        let st = load_state_from_disk(state_path, cfg.telemetry_enabled);
-        return Ok((cfg, st));
-    };
-
-    if !cfg.consent_decided {
-        let sanitized_endpoint = legacy.custom_endpoint.and_then(|ep| {
-            let trimmed = ep.trim().trim_end_matches('/').to_owned();
-            if trimmed.starts_with("https://") {
-                Some(trimmed)
-            } else {
-                None
-            }
-        });
-        let patch = UpdaterConfigPatch {
-            consent_decided: Some(legacy.consent_decided),
-            update_check_enabled: Some(legacy.update_check_enabled),
-            telemetry_enabled: Some(legacy.telemetry_enabled),
-            auto_update_model: Some(legacy.auto_update_model),
-            auto_update_packs: None,
-            model_update_scope: Some(legacy.model_update_scope),
-            auto_download_app_update: Some(legacy.auto_download_app_update),
-            channel: Some(legacy.channel),
-            pinned_model_id: Some(legacy.pinned_model_id),
-            custom_endpoint: Some(sanitized_endpoint),
-        };
-        cfg = config_store.apply_updater_patch(patch)?;
-    }
-
-    let mut state = UpdaterPersistedState {
-        client_id: legacy.client_id,
-        last_telemetry_utc_day: legacy.last_telemetry_utc_day,
-        previous_model_id: legacy.previous_model_id,
-        last_auto_updated_model_id: legacy.last_auto_updated_model_id,
-        last_verified_seq: legacy.last_verified_seq,
-        last_verified_published_at: legacy.last_verified_published_at,
-        last_checked_at: legacy.last_checked_at,
-        last_etag: legacy.last_etag,
-        dismissed_announcement_ids: legacy.dismissed_announcement_ids,
-        failed_model_attempts: legacy.failed_model_attempts,
-        cached_envelope: legacy.cached_envelope,
-        staged_app_update: legacy.staged_app_update,
-        last_error: None,
-    };
-    state.sanitize(cfg.telemetry_enabled);
-    write_atomic_json_private(state_path, &state)?;
-    Ok((cfg, state))
 }
 
 /// 进程内序列化持久化 `updater_state.json`。

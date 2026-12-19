@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 pub const DEFAULT_UPDATE_POLL_INTERVAL_SECS: u64 = 6 * 3600;
 
 fn default_sig_format() -> String {
-    "ed25519".to_owned()
+    "openpgp".to_owned()
 }
 
 fn default_rhai_api_version() -> u32 {
@@ -195,7 +195,7 @@ pub struct UpdaterConfigPatch {
 /// 签名更新目录外层信封（对齐 `schema/otoha-update-catalog.schema.json`）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SignedCatalogEnvelope {
-    /// 签名体系：`"ed25519"` 或 `"openpgp"`（GPG ASCII Armored 分离签名）。
+    /// 签名体系：固定为 `"openpgp"`（GPG ASCII Armored 分离签名）。
     #[serde(default = "default_sig_format")]
     pub sig_format: String,
     pub key_id: String,

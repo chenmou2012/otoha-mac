@@ -37,36 +37,15 @@ mod tests {
 
     #[test]
     fn legacy_config_ignores_removed_short_lexicon_fields() {
-        let mut legacy: RuntimeConfig = serde_json::from_str(
-            r#"{"classic_short_lexicon_enabled":true,"classic_short_lexicon_max_chars":4,"fuzzy_pinyin":{"enabled":true,"en_eng":true},"beam_width":5,"second_sentence_margin":1.1}"#,
+        let legacy: RuntimeConfig = serde_json::from_str(
+            r#"{"classic_short_lexicon_enabled":true,"classic_short_lexicon_max_chars":4,"fuzzy_pinyin":{"enabled":true,"en_eng":true},"candidate_nav_mode":"vertical","inline_preedit":true,"beam_width":5,"second_sentence_margin":1.1}"#,
         )
         .unwrap();
-        legacy.migrate_legacy_decoding_defaults();
         assert!(legacy.enabled);
-        assert_eq!(
-            legacy.beam_width, 0,
-            "未改过的旧默认值 beam_width=5 应自动迁为 0（跟随模型推荐）"
-        );
+        assert_eq!(legacy.beam_width, 5);
         assert!(legacy.beam_prune_gap_auto);
         assert!(legacy.second_sentence_margin_auto);
         assert!(legacy.stats_excluded_apps.is_empty());
-
-        let mut custom: RuntimeConfig = serde_json::from_str(
-            r#"{"beam_width":4,"beam_prune_gap":4.0,"second_sentence_margin":0.8}"#,
-        )
-        .unwrap();
-        custom.migrate_legacy_decoding_defaults();
-        assert_eq!(custom.beam_width, 4);
-        assert!(!custom.beam_prune_gap_auto);
-        assert!(!custom.second_sentence_margin_auto);
-
-        let mut explicit_five: RuntimeConfig = serde_json::from_str(r#"{"beam_width":5}"#).unwrap();
-        explicit_five.apply_patch(ConfigPatch {
-            beam_width: Some(5),
-            ..Default::default()
-        });
-        explicit_five.migrate_legacy_decoding_defaults();
-        assert_eq!(explicit_five.beam_width, 5);
 
         let mut cfg = RuntimeConfig {
             excluded_apps: vec![" keepassxc ".into(), "keepassxc".into()],

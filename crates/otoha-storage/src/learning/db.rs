@@ -76,47 +76,11 @@ CREATE TABLE IF NOT EXISTS app_mode_stats (
 CREATE INDEX IF NOT EXISTS idx_app_mode_stats_updated ON app_mode_stats(updated_at DESC);
 ";
 
-fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
-    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
-    let mut rows = stmt.query([])?;
-    while let Some(row) = rows.next()? {
-        let name: String = row.get(1)?;
-        if name == column {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// 将旧版 `user_learning.db` 平滑升级到新结构，并自动清理历史单字、纯默认记录与旧 Bigram。
-fn migrate_schema_and_cleanup(conn: &Connection) -> Result<()> {
-    let mut added_v2_cols = false;
-    if !has_column(conn, "learned_phrases", "required_count")? {
-        conn.execute(
-            "ALTER TABLE learned_phrases ADD COLUMN required_count INTEGER NOT NULL DEFAULT 2",
-            [],
-        )?;
-        added_v2_cols = true;
-    }
-    if !has_column(conn, "learned_phrases", "reject_count")? {
-        conn.execute(
-            "ALTER TABLE learned_phrases ADD COLUMN reject_count INTEGER NOT NULL DEFAULT 0",
-            [],
-        )?;
-        added_v2_cols = true;
-    }
-    if !has_column(conn, "learned_phrases", "consecutive_rejects")? {
-        conn.execute(
-            "ALTER TABLE learned_phrases ADD COLUMN consecutive_rejects INTEGER NOT NULL DEFAULT 0",
-            [],
-        )?;
-        added_v2_cols = true;
-    }
-
+/// 清理不合规的单字/纯默认词条、过期观察态与超长期闲置项。
+fn prune_expired_entries(conn: &Connection) -> Result<()> {
     let now_ts = unix_now_secs();
     let obs_cutoff = now_ts.saturating_sub(OBSERVATION_EXPIRY_SECS);
     let stale_cutoff = now_ts.saturating_sub(STALE_ACTIVE_EXPIRY_SECS);
-    // 清理不合规的单字/纯默认词条、过期观察态与超长期闲置项
     conn.execute(
         "DELETE FROM learned_phrases
          WHERE length(word) < ?1
@@ -125,14 +89,6 @@ fn migrate_schema_and_cleanup(conn: &Connection) -> Result<()> {
             OR (updated_at > 0 AND updated_at < ?3)",
         params![MIN_LEARNED_WORD_CHARS as i64, obs_cutoff, stale_cutoff],
     )?;
-    if added_v2_cols {
-        // 从早期版本迁移时，移除旧版常见词自动入库与旧 Bigram，防止继续干扰神经语境
-        let _ = conn.execute(
-            "DELETE FROM learned_phrases WHERE origin = 'pick'",
-            [],
-        );
-        let _ = conn.execute("DELETE FROM personal_bigrams", []);
-    }
     Ok(())
 }
 
@@ -148,7 +104,7 @@ pub fn open_rw_database(path: &Path) -> Result<Connection> {
          PRAGMA busy_timeout = 1000;",
     )?;
     conn.execute_batch(SCHEMA_SQL)?;
-    migrate_schema_and_cleanup(&conn)?;
+    prune_expired_entries(&conn)?;
     for suffix in DB_SIDECAR_SUFFIXES {
         let sc = sidecar_path(&safe_path, suffix);
         if sc.exists() {
@@ -296,68 +252,33 @@ pub fn load_index_from_conn(conn: &Connection) -> Result<LearningIndex> {
     }
 
     if table_exists("learned_phrases")? {
-        let has_v2 = has_column(conn, "learned_phrases", "required_count")?
-            && has_column(conn, "learned_phrases", "reject_count")?
-            && has_column(conn, "learned_phrases", "consecutive_rejects")?;
-        if has_v2 {
-            let mut stmt = conn.prepare(
-                "SELECT pinyin_key, word, abbr_key, explicit_count, default_count,
-                        required_count, reject_count, consecutive_rejects,
-                        origin, created_at, updated_at
-                 FROM learned_phrases",
-            )?;
-            let mut rows = stmt.query([])?;
-            while let Some(row) = rows.next()? {
-                let pinyin_key: String = row.get(0)?;
-                let word: String = row.get(1)?;
-                if index.tombstones.contains(&(pinyin_key.clone(), word.clone())) {
-                    continue;
-                }
-                let rec = LearnedPhraseRecord {
-                    pinyin_key,
-                    word,
-                    abbr_key: row.get(2)?,
-                    explicit_count: row.get::<_, i64>(3)?.max(0) as u64,
-                    default_count: row.get::<_, i64>(4)?.max(0) as u64,
-                    required_count: row.get::<_, i64>(5)?.max(2) as u64,
-                    reject_count: row.get::<_, i64>(6)?.max(0) as u64,
-                    consecutive_rejects: row.get::<_, i64>(7)?.max(0) as u64,
-                    origin: row.get(8)?,
-                    created_at: row.get(9)?,
-                    updated_at: row.get(10)?,
-                };
-                index.insert_record(rec, now_ts);
+        let mut stmt = conn.prepare(
+            "SELECT pinyin_key, word, abbr_key, explicit_count, default_count,
+                    required_count, reject_count, consecutive_rejects,
+                    origin, created_at, updated_at
+             FROM learned_phrases",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let pinyin_key: String = row.get(0)?;
+            let word: String = row.get(1)?;
+            if index.tombstones.contains(&(pinyin_key.clone(), word.clone())) {
+                continue;
             }
-        } else {
-            // 只读加载尚未升级的旧库时，跳过旧版单字、纯默认记录与旧 pick 常见词
-            let mut stmt = conn.prepare(
-                "SELECT pinyin_key, word, abbr_key, explicit_count, default_count,
-                        origin, created_at, updated_at
-                 FROM learned_phrases
-                 WHERE length(word) >= 2 AND explicit_count > 0 AND origin != 'pick'",
-            )?;
-            let mut rows = stmt.query([])?;
-            while let Some(row) = rows.next()? {
-                let pinyin_key: String = row.get(0)?;
-                let word: String = row.get(1)?;
-                if index.tombstones.contains(&(pinyin_key.clone(), word.clone())) {
-                    continue;
-                }
-                let rec = LearnedPhraseRecord {
-                    pinyin_key,
-                    word,
-                    abbr_key: row.get(2)?,
-                    explicit_count: row.get::<_, i64>(3)?.max(0) as u64,
-                    default_count: row.get::<_, i64>(4)?.max(0) as u64,
-                    required_count: 2,
-                    reject_count: 0,
-                    consecutive_rejects: 0,
-                    origin: row.get(5)?,
-                    created_at: row.get(6)?,
-                    updated_at: row.get(7)?,
-                };
-                index.insert_record(rec, now_ts);
-            }
+            let rec = LearnedPhraseRecord {
+                pinyin_key,
+                word,
+                abbr_key: row.get(2)?,
+                explicit_count: row.get::<_, i64>(3)?.max(0) as u64,
+                default_count: row.get::<_, i64>(4)?.max(0) as u64,
+                required_count: row.get::<_, i64>(5)?.max(2) as u64,
+                reject_count: row.get::<_, i64>(6)?.max(0) as u64,
+                consecutive_rejects: row.get::<_, i64>(7)?.max(0) as u64,
+                origin: row.get(8)?,
+                created_at: row.get(9)?,
+                updated_at: row.get(10)?,
+            };
+            index.insert_record(rec, now_ts);
         }
     }
 

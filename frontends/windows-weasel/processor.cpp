@@ -684,7 +684,7 @@ class OtohaProcessor : public rime::Processor {
         return rime::kAccepted;
       }
       if ((kc == XK_Left || kc == XK_KP_Left) && ctx->caret_pos() <= min_cursor &&
-          (key_event.ctrl() || g_rt.cfg.candidate_nav_mode != "horizontal")) {
+          key_event.ctrl()) {
         return rime::kAccepted;
       }
     }
@@ -784,9 +784,8 @@ class OtohaProcessor : public rime::Processor {
       return rime::kAccepted;
     }
 
-    // 6. 横排方向键选词（对齐 Linux fcitx5-otoha：横排时左右与上下键均可逐项切换候选；vertical 模式交由 Rime 处理）
+    // 6. 横排方向键选词（对齐 Linux fcitx5-otoha：左右与上下键均可逐项切换候选）
     if (!key_event.ctrl() && !key_event.alt() && !key_event.super() &&
-        g_rt.cfg.candidate_nav_mode == "horizontal" &&
         (kc == XK_Left || kc == XK_KP_Left || kc == XK_Up || kc == XK_KP_Up ||
          kc == XK_Right || kc == XK_KP_Right || kc == XK_Down || kc == XK_KP_Down)) {
       if (kc == XK_Left || kc == XK_KP_Left || kc == XK_Up || kc == XK_KP_Up) {

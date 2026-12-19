@@ -3,7 +3,6 @@
  * 许可证：GPL-3.0-or-later
  */
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
@@ -80,17 +79,23 @@ function createSqliteD1(failWrites = false): { db: D1DatabaseLike; raw: Database
   return { db, raw };
 }
 
-function generateTestKeyPair() {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
-  const spki = publicKey.export({ type: "spki", format: "der" });
-  const rawPubB64 = spki.subarray(12).toString("base64");
-  return { privateKey, rawPubB64 };
-}
+const TRUSTED_TEST_FPR = "0123456789ABCDEF0123456789ABCDEF01234567";
+const SAMPLE_PGP_SIG = [
+  "-----BEGIN PGP SIGNATURE-----",
+  "",
+  "iHUEARYIAB0WIQTw8a9xTestMockOpenPGPDetachedSignatureBlock012345",
+  "6789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567",
+  "=Mock",
+  "-----END PGP SIGNATURE-----",
+].join("\n");
 
-function signPayload(payloadObj: unknown, privateKey: crypto.KeyObject, keyId = "test-k1") {
-  const payload = JSON.stringify(payloadObj);
-  const sig = crypto.sign(null, Buffer.from(payload, "utf8"), privateKey).toString("base64");
-  return { key_id: keyId, signature: sig, payload };
+function makePgpEnvelope(payloadObj: unknown, keyId = TRUSTED_TEST_FPR) {
+  return {
+    sig_format: "openpgp" as const,
+    key_id: keyId,
+    signature: SAMPLE_PGP_SIG,
+    payload: JSON.stringify(payloadObj),
+  };
 }
 
 describe("otoha-update-server", () => {
@@ -102,13 +107,12 @@ describe("otoha-update-server", () => {
     expect(parsed.catalog.models.releases[0]?.required_capabilities).toContain("omp_v2");
   });
 
-  it("支持 Ed25519 验签发布多版本目录、拒绝篡改与旧序号回放，并支持 ETag 304", async () => {
+  it("支持 OpenPGP 签名信封发布多版本目录、防回放拦截与 ETag 304，并拒绝非法签名格式", async () => {
     const { db } = createSqliteD1();
-    const { privateKey, rawPubB64 } = generateTestKeyPair();
     const env: Env = {
       DB: db,
       ADMIN_API_TOKEN: "secret-admin-token-123456",
-      TRUSTED_PUBLIC_KEYS_JSON: JSON.stringify({ "test-k1": rawPubB64 }),
+      TRUSTED_PGP_FINGERPRINTS_JSON: JSON.stringify([TRUSTED_TEST_FPR]),
     };
 
     // 未发布前返回 404
@@ -116,7 +120,7 @@ describe("otoha-update-server", () => {
     expect(emptyRes.status).toBe(404);
 
     // 未带正确 Token 拒绝发布
-    const env1 = signPayload(EXAMPLE_CATALOG, privateKey);
+    const env1 = makePgpEnvelope(EXAMPLE_CATALOG);
     const unauth = await handleFetch(
       new Request("https://update.otoha.test/v1/admin/catalog", {
         method: "PUT",
@@ -126,17 +130,22 @@ describe("otoha-update-server", () => {
     );
     expect(unauth.status).toBe(401);
 
-    // 篡改载荷后签名失败被拒
-    const tampered = { ...env1, payload: env1.payload.replace("0.4.0", "0.4.9") };
-    const badSig = await handleFetch(
+    // 已移除的 ed25519 签名格式必须被 400 拒绝
+    const legacyEd = {
+      sig_format: "ed25519",
+      key_id: "test-k1",
+      signature: "A".repeat(88),
+      payload: JSON.stringify(EXAMPLE_CATALOG),
+    };
+    const badFmt = await handleFetch(
       new Request("https://update.otoha.test/v1/admin/catalog", {
         method: "PUT",
         headers: { Authorization: "Bearer secret-admin-token-123456" },
-        body: JSON.stringify(tampered),
+        body: JSON.stringify(legacyEd),
       }),
       env,
     );
-    expect(badSig.status).toBe(400);
+    expect(badFmt.status).toBe(400);
 
     // 正常发布多版本目录（含 3 个共存模型且唯一 preferred = otoha-20261202y）
     const pub = await handleFetch(
@@ -171,11 +180,25 @@ describe("otoha-update-server", () => {
       new Request("https://update.otoha.test/v1/admin/catalog", {
         method: "PUT",
         headers: { Authorization: "Bearer secret-admin-token-123456" },
-        body: JSON.stringify(signPayload(dupPref, privateKey)),
+        body: JSON.stringify(makePgpEnvelope(dupPref)),
       }),
       env,
     );
     expect(dupRes.status).toBe(400);
+
+    // 未知 feature_flags 键被校验器拦截
+    const badFlag = structuredClone(EXAMPLE_CATALOG);
+    badFlag.catalog_seq = 2;
+    badFlag.feature_flags = { unknown_flag: { enabled: true } };
+    const badFlagRes = await handleFetch(
+      new Request("https://update.otoha.test/v1/admin/catalog", {
+        method: "PUT",
+        headers: { Authorization: "Bearer secret-admin-token-123456" },
+        body: JSON.stringify(makePgpEnvelope(badFlag)),
+      }),
+      env,
+    );
+    expect(badFlagRes.status).toBe(400);
 
     // GET /v1/catalog 返回签名信封与 ETag，二次条件请求命中 304
     const getRes = await handleFetch(new Request("https://update.otoha.test/v1/catalog"), env);
@@ -201,62 +224,6 @@ describe("otoha-update-server", () => {
     expect(headRes.status).toBe(200);
     expect(headRes.headers.get("ETag")).toBe(etag);
     expect(await headRes.text()).toBe("");
-  });
-
-  it("支持 feature_flags.short_lexicon_only 开关校验与原样签名透传，并拒绝非法阈值与未知开关", async () => {
-    const { db } = createSqliteD1();
-    const { privateKey, rawPubB64 } = generateTestKeyPair();
-    const env: Env = {
-      DB: db,
-      ADMIN_API_TOKEN: "ff-admin-token",
-      TRUSTED_PUBLIC_KEYS_JSON: JSON.stringify({ "test-k1": rawPubB64 }),
-    };
-
-    const putCatalog = (payloadObj: unknown) =>
-      handleFetch(
-        new Request("https://update.otoha.test/v1/admin/catalog", {
-          method: "PUT",
-          headers: { Authorization: "Bearer ff-admin-token" },
-          body: JSON.stringify(signPayload(payloadObj, privateKey)),
-        }),
-        env,
-      );
-
-    // 越界 max_chars（0 / 5 / 小数）必须被 400 拦截
-    for (const badMax of [0, 5, 2.5, "2"]) {
-      const bad = structuredClone(EXAMPLE_CATALOG);
-      bad.feature_flags = { short_lexicon_only: { enabled: true, max_chars: badMax } };
-      expect((await putCatalog(bad)).status).toBe(400);
-    }
-
-    // 非法未知 feature_flags 键或非布尔 enabled 必须被 400 拦截
-    const badKey = structuredClone(EXAMPLE_CATALOG);
-    badKey.feature_flags = { unknown_flag: { enabled: true } };
-    expect((await putCatalog(badKey)).status).toBe(400);
-
-    const badBool = structuredClone(EXAMPLE_CATALOG);
-    badBool.feature_flags = { short_lexicon_only: { enabled: "yes", max_chars: 2 } };
-    expect((await putCatalog(badBool)).status).toBe(400);
-
-    // 合法开关（enabled=true, max_chars=2）发布成功且 GET /v1/catalog 原样返回
-    const valid = structuredClone(EXAMPLE_CATALOG);
-    valid.catalog_seq = 10;
-    valid.feature_flags = { short_lexicon_only: { enabled: true, max_chars: 2 } };
-    expect((await putCatalog(valid)).status).toBe(200);
-
-    const fetched = await handleFetch(new Request("https://update.otoha.test/v1/catalog"), env);
-    expect(fetched.status).toBe(200);
-    const envelope = (await fetched.json()) as { payload: string };
-    const parsed = JSON.parse(envelope.payload) as {
-      feature_flags?: { short_lexicon_only?: { enabled: boolean; max_chars?: number } };
-    };
-    expect(parsed.feature_flags?.short_lexicon_only).toEqual({ enabled: true, max_chars: 2 });
-
-    // 允许省略 max_chars（由客户端默认 2 字）与后续关闭开关
-    const validDefault = structuredClone(EXAMPLE_CATALOG);
-    validDefault.catalog_seq = 11;
-    validDefault.feature_flags = { short_lexicon_only: { enabled: false } };
-    expect((await putCatalog(validDefault)).status).toBe(200);
   });
 
   it("支持 OpenPGP (GPG) 签名信封发布与指纹白名单拦截", async () => {
@@ -534,13 +501,12 @@ describe("otoha-update-server", () => {
 
     // 4. 完整发布流程返回 lexicons_count 与 rules_count
     const { db } = createSqliteD1();
-    const { privateKey, rawPubB64 } = generateTestKeyPair();
     const env: Env = {
       DB: db,
       ADMIN_API_TOKEN: "secret-pack-token",
-      TRUSTED_PUBLIC_KEYS_JSON: JSON.stringify({ "test-k1": rawPubB64 }),
+      TRUSTED_PGP_FINGERPRINTS_JSON: JSON.stringify([TRUSTED_TEST_FPR]),
     };
-    const signed = signPayload(EXAMPLE_CATALOG, privateKey);
+    const signed = makePgpEnvelope(EXAMPLE_CATALOG);
     const pub = await handleFetch(
       new Request("https://update.otoha.test/v1/admin/catalog", {
         method: "PUT",

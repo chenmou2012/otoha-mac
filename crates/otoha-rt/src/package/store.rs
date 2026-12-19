@@ -16,8 +16,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub use crate::paths::update_model_symlink;
-
 /// 返回用户可写模型仓库目录（支持 `OTOHA_MODELS_DIR` 覆盖）。
 pub fn user_models_dir() -> PathBuf {
     if let Some(p) = std::env::var_os("OTOHA_MODELS_DIR").filter(|p| !p.is_empty()) {
@@ -68,7 +66,7 @@ pub fn is_valid_model_dir(dir: &Path) -> bool {
 }
 
 /// 解析命令行传入的模型目录路径、所属父目录与可选软链信息。
-pub fn resolve_model_id_and_dir(model_arg: &Path) -> (String, PathBuf, Option<PathBuf>) {
+pub fn resolve_model_id_and_dir(model_arg: &Path) -> (String, PathBuf) {
     let resolved = fs::canonicalize(model_arg).unwrap_or_else(|_| model_arg.to_path_buf());
     let model_id = resolved
         .file_name()
@@ -79,15 +77,7 @@ pub fn resolve_model_id_and_dir(model_arg: &Path) -> (String, PathBuf, Option<Pa
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(user_models_dir);
-    let symlink_path = if fs::symlink_metadata(model_arg)
-        .map(|m| m.file_type().is_symlink())
-        .unwrap_or(false)
-    {
-        Some(model_arg.to_path_buf())
-    } else {
-        None
-    };
-    (model_id, extra_dir, symlink_path)
+    (model_id, extra_dir)
 }
 
 /// 将 `.omp` 归档或本地 OMP v2.0 模型目录校验后原子安装到用户受管模型仓库。

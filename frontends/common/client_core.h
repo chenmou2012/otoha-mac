@@ -49,9 +49,7 @@ struct LiveConfig {
   uint8_t brace_punct_mode = OTOHA_BRACE_PUNCT_CORNER;
   bool comma_period_paging = false;
   bool select_char_brackets = true;
-  std::string candidate_nav_mode = "horizontal";
   int candidate_page_size = 7;
-  bool inline_preedit = false;
   bool candidate_underline = true;
   bool tools_calculator = true;
   bool tools_unicode = true;
