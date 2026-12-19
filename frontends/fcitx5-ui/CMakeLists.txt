@@ -12,6 +12,7 @@ find_package(Fcitx5Core 5.1 REQUIRED)
 find_package(Fcitx5ModuleWayland QUIET)
 find_package(Fcitx5ModuleXCB QUIET)
 find_package(Fcitx5ModuleNotificationItem QUIET)
+find_package(nlohmann_json QUIET)
 find_package(PkgConfig REQUIRED)
 
 # 定位或按需编译纯 Rust 渲染与动效静态库 crates/otoha-ui-renderer
@@ -119,6 +120,18 @@ set_target_properties(otohaui PROPERTIES
 target_include_directories(otohaui PRIVATE ${_otoha_ui_includes})
 target_compile_definitions(otohaui PRIVATE ${_otoha_ui_defs})
 target_link_libraries(otohaui PRIVATE ${_otoha_ui_libs} ${CMAKE_DL_LIBS})
+
+if(TARGET nlohmann_json::nlohmann_json)
+    target_link_libraries(otohaui PRIVATE nlohmann_json::nlohmann_json)
+elseif(DEFINED JSON_INCLUDE_DIR AND EXISTS "${JSON_INCLUDE_DIR}")
+    target_include_directories(otohaui PRIVATE "${JSON_INCLUDE_DIR}")
+elseif(EXISTS "/usr/include/nlohmann/json.hpp")
+    target_include_directories(otohaui PRIVATE "/usr/include")
+elseif(EXISTS "${_otoha_repo_root}/.deps/json.hpp")
+    target_include_directories(otohaui PRIVATE "${_otoha_repo_root}/.deps")
+else()
+    message(FATAL_ERROR "未找到 nlohmann/json.hpp，请安装 nlohmann-json 或通过 -DJSON_INCLUDE_DIR 指定头文件路径")
+endif()
 
 if(NOT APPLE AND NOT WIN32)
     target_link_options(otohaui PRIVATE

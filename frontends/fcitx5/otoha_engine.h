@@ -32,6 +32,9 @@ inline std::string viewToString(OtohaStrView v) {
   return std::string(v.ptr, v.len);
 }
 
+/// 判断修饰键按下至当前是否处于 Fcitx5 全局 `modifierOnlyKeyTimeout` 窗口内（支持 0 禁用与 <0 不限时）。
+bool withinModifierOnlyTimeout(const fcitx::GlobalConfig& gcfg, uint64_t press_us);
+
 /// 每个 InputContext 独立的会话与状态属性（核心交互状态托管于 `OtohaSessionFsm*`）。
 class OtohaState : public fcitx::InputContextProperty {
  public:

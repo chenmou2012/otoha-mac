@@ -469,6 +469,12 @@ pub enum Message {
         #[serde(default)]
         app: Option<String>,
     },
+    /// 原子设置或移除单个应用的初始中英文模式钉选覆盖（`Some("zh" | "en")` 钉选，`None` 或 `Some("auto")` 恢复自动）。
+    SetAppModeOverride {
+        app: String,
+        #[serde(default)]
+        mode: Option<String>,
+    },
     /// 查询加密输入诊断语料采集运行态、公钥指纹与密文磁盘占用（绝不含明文与敏感词）。
     GetTraceStatus,
     /// 离线校验用户提供的 OpenPGP 公钥块（拒绝私钥块，返回主指纹、UID 与加密子钥信息）。

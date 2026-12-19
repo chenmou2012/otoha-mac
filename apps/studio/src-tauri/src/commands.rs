@@ -451,54 +451,21 @@ pub async fn list_app_modes() -> Result<Value, String> {
     rpc_ok(json!({"type": "list_app_modes"}), RPC_SHORT).await
 }
 
-pub(crate) fn merge_app_mode_overrides(
-    existing: Option<&serde_json::Map<String, Value>>,
-    target_app: &str,
-    mode: &str,
-) -> Result<serde_json::Map<String, Value>, String> {
-    let app_key = target_app.trim();
-    if app_key.is_empty() || app_key.len() > 128 || app_key.chars().any(char::is_control) {
-        return Err("无效的应用标识".to_owned());
-    }
-    let normalized_mode = mode.trim().to_ascii_lowercase();
-    let mut overrides = existing.cloned().unwrap_or_default();
-    match normalized_mode.as_str() {
-        "auto" => {
-            overrides.retain(|k, _| k.trim() != app_key);
-        }
-        "zh" | "en" => {
-            overrides.retain(|k, _| k.trim() != app_key);
-            overrides.insert(app_key.to_owned(), Value::String(normalized_mode));
-        }
-        _ => {
-            return Err("不支持的应用初始模式（仅允许 auto / zh / en）".to_owned());
-        }
-    }
-    Ok(overrides)
-}
-
 #[tauri::command]
 pub async fn set_app_mode_override(
     app: AppHandle,
     target_app: String,
     mode: String,
 ) -> Result<Value, String> {
-    let current = rpc_ok(json!({"type": "get_config"}), RPC_SHORT).await?;
-    let existing = current
-        .get("config")
-        .and_then(|c| c.get("app_mode_overrides"))
-        .and_then(Value::as_object);
-    let overrides = merge_app_mode_overrides(existing, &target_app, &mode)?;
-    let mut res = rpc_ok(
+    let res = rpc_ok(
         json!({
-            "type": "update_config",
-            "patch": { "app_mode_overrides": Value::Object(overrides) }
+            "type": "set_app_mode_override",
+            "app": target_app,
+            "mode": mode,
         }),
         RPC_SHORT,
     )
     .await?;
-    res["app"] = json!(target_app.trim());
-    res["mode"] = json!(mode.trim().to_ascii_lowercase());
     sync_tray_async(&app).await;
     let _ = app.emit("otoha-state-changed", ());
     Ok(res)
@@ -1151,25 +1118,5 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn merge_app_mode_overrides_preserves_other_entries() {
-        let mut initial = serde_json::Map::new();
-        initial.insert("firefox".to_owned(), json!("zh"));
-        initial.insert("kitty".to_owned(), json!("en"));
-
-        let added = merge_app_mode_overrides(Some(&initial), "code", "en").unwrap();
-        assert_eq!(added.get("firefox").and_then(Value::as_str), Some("zh"));
-        assert_eq!(added.get("kitty").and_then(Value::as_str), Some("en"));
-        assert_eq!(added.get("code").and_then(Value::as_str), Some("en"));
-
-        let removed = merge_app_mode_overrides(Some(&added), "kitty", "auto").unwrap();
-        assert_eq!(removed.get("firefox").and_then(Value::as_str), Some("zh"));
-        assert!(!removed.contains_key("kitty"));
-        assert_eq!(removed.get("code").and_then(Value::as_str), Some("en"));
-
-        assert!(merge_app_mode_overrides(Some(&added), " ", "en").is_err());
-        assert!(merge_app_mode_overrides(Some(&added), "code", "invalid").is_err());
     }
 }

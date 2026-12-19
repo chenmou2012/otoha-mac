@@ -8,7 +8,7 @@ pub use otoha_protocol::types::{
     normalize_input_scheme,
 };
 
-use anyhow::Result;
+use anyhow::{Result, bail, ensure};
 use otoha_protocol::lock::{config_lock_path_for, lock_exclusive};
 use std::{fs, path::PathBuf, sync::Mutex};
 
@@ -174,6 +174,43 @@ impl ConfigStore {
         g.version += 1;
         Ok((g.version, next))
     }
+
+    /// 在持锁状态下原子设置或移除单个应用的初始中英文模式钉选覆盖，消除多客户端并发写覆盖竞态。
+    ///
+    /// 返回 `(config_version, config, normalized_app_key, normalized_mode)`，
+    /// 其中 `normalized_mode` 为 `"auto"` / `"zh"` / `"en"`。
+    pub fn set_app_mode_override(
+        &self,
+        app: &str,
+        mode: Option<&str>,
+    ) -> Result<(u64, RuntimeConfig, String, String)> {
+        let app_key = app.trim();
+        ensure!(
+            !app_key.is_empty() && app_key.len() <= 128 && !app_key.chars().any(char::is_control),
+            "无效的应用标识"
+        );
+        let normalized_mode = mode
+            .map(|m| m.trim().to_ascii_lowercase())
+            .unwrap_or_else(|| "auto".to_owned());
+        match normalized_mode.as_str() {
+            "auto" | "zh" | "en" => {}
+            _ => bail!("不支持的应用初始模式（仅允许 auto / zh / en）"),
+        }
+
+        let mut g = self.inner.lock().unwrap();
+        let mut next = g.config.clone();
+        next.app_mode_overrides.retain(|k, _| k.trim() != app_key);
+        if normalized_mode != "auto" {
+            next.app_mode_overrides
+                .insert(app_key.to_owned(), normalized_mode.clone());
+        }
+        next.sanitize();
+        let _guard = lock_exclusive(&config_lock_path_for(&self.path))?;
+        crate::paths::write_atomic_json_private(&self.path, &next)?;
+        g.config = next.clone();
+        g.version += 1;
+        Ok((g.version, next, app_key.to_owned(), normalized_mode))
+    }
 }
 
 #[cfg(test)]
@@ -242,6 +279,59 @@ mod tests {
                 .map(String::as_str),
             Some("my-fix")
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn set_app_mode_override_is_atomic_and_validates() {
+        let dir = std::env::temp_dir().join(format!(
+            "otoha-cfg-appmode-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        let store = ConfigStore::load(path, "m-1110".into());
+
+        let (_, c1, app1, mode1) = store.set_app_mode_override(" firefox ", Some("ZH")).unwrap();
+        assert_eq!(app1, "firefox");
+        assert_eq!(mode1, "zh");
+        assert_eq!(
+            c1.app_mode_overrides.get("firefox").map(String::as_str),
+            Some("zh")
+        );
+
+        let (_, c2, _, _) = store.set_app_mode_override("kitty", Some("en")).unwrap();
+        assert_eq!(c2.app_mode_overrides.len(), 2);
+        assert_eq!(
+            c2.app_mode_overrides.get("firefox").map(String::as_str),
+            Some("zh")
+        );
+        assert_eq!(
+            c2.app_mode_overrides.get("kitty").map(String::as_str),
+            Some("en")
+        );
+
+        let (_, c3, _, mode3) = store.set_app_mode_override("kitty", Some("auto")).unwrap();
+        assert_eq!(mode3, "auto");
+        assert!(!c3.app_mode_overrides.contains_key("kitty"));
+        assert_eq!(
+            c3.app_mode_overrides.get("firefox").map(String::as_str),
+            Some("zh")
+        );
+
+        let (_, c4, _, mode4) = store.set_app_mode_override("firefox", None).unwrap();
+        assert_eq!(mode4, "auto");
+        assert!(c4.app_mode_overrides.is_empty());
+
+        assert!(store.set_app_mode_override("   ", Some("en")).is_err());
+        assert!(store.set_app_mode_override("bad\napp", Some("en")).is_err());
+        assert!(
+            store
+                .set_app_mode_override(&"a".repeat(129), Some("en"))
+                .is_err()
+        );
+        assert!(store.set_app_mode_override("code", Some("invalid")).is_err());
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

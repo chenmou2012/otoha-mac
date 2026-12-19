@@ -249,17 +249,18 @@ fn app_mode_set_merges_overrides_trace_enable_uses_rfc3339_and_telemetry_checks_
             let req: Value = serde_json::from_str(&line).unwrap();
             let ty = req["type"].as_str().unwrap_or("");
             let resp = match ty {
-                "get_config" => json!({
-                    "type": "config",
-                    "ok": true,
-                    "config": {
-                        "app_mode_overrides": {
-                            "alacritty": "en"
-                        }
-                    }
-                }),
+                "set_app_mode_override" => {
+                    let parsed: Result<otoha_protocol::Message, _> = serde_json::from_value(req.clone());
+                    assert!(parsed.is_ok(), "请求应符合 Message::SetAppModeOverride: {req}");
+                    json!({
+                        "type": "set_app_mode_override",
+                        "ok": true,
+                        "app": req["app"],
+                        "mode": req["mode"],
+                    })
+                }
                 "update_config" => {
-                    // 校验两种调用载荷都能直接反序列化为真实 ConfigPatch
+                    // 校验调用载荷能直接反序列化为真实 ConfigPatch
                     let parsed: Result<otoha_protocol::types::ConfigPatch, _> =
                         serde_json::from_value(req["patch"].clone());
                     assert!(parsed.is_ok(), "patch 应符合 ConfigPatch schema: {req}");
@@ -296,12 +297,18 @@ fn app_mode_set_merges_overrides_trace_enable_uses_rfc3339_and_telemetry_checks_
     assert_eq!(c_bad, 2, "stdout={out_bad}");
     assert_eq!(serde_json::from_str::<Value>(out_bad.trim()).unwrap()["code"], "INVALID_ARGUMENT");
 
-    // 2. learning app-modes set 应保留已有 alacritty 覆盖，不覆盖清空
+    // 2. learning app-modes set 通过单次原子 set_app_mode_override RPC 写入与恢复 auto
     let (c_app, out_app, _) = run_ctl(&sock, &["learning", "app-modes", "set", "firefox", "ZH", "--json"]);
     assert_eq!(c_app, 0, "stdout={out_app}");
     let v_app: Value = serde_json::from_str(out_app.trim()).unwrap();
-    assert_eq!(v_app["received_patch"]["app_mode_overrides"]["alacritty"], "en");
-    assert_eq!(v_app["received_patch"]["app_mode_overrides"]["firefox"], "zh");
+    assert_eq!(v_app["app"], "firefox");
+    assert_eq!(v_app["mode"], "zh");
+
+    let (c_auto, out_auto, _) = run_ctl(&sock, &["learning", "app-modes", "set", "alacritty", "AUTO", "--json"]);
+    assert_eq!(c_auto, 0, "stdout={out_auto}");
+    let v_auto: Value = serde_json::from_str(out_auto.trim()).unwrap();
+    assert_eq!(v_auto["app"], "alacritty");
+    assert_eq!(v_auto["mode"], "auto");
 
     // 3. trace enable 必须发送 RFC3339 字符串 consented_at（能通过 ConfigPatch 反序列化）
     let (c_tr, out_tr, _) = run_ctl(

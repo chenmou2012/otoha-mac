@@ -22,6 +22,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { validateCatalogPayload, validateSignedEnvelope } from "../src/validation.ts";
 
 function parseArgs(argv) {
   const args = { _: [] };
@@ -46,59 +47,23 @@ function parseArgs(argv) {
 function validateAndCanonicalizeCatalog(inPath) {
   const rawText = fs.readFileSync(String(inPath), "utf8");
   const parsed = JSON.parse(rawText);
-  if (parsed.schema_version !== 1) {
-    throw new Error("schema_version 必须为 1");
+  const canonicalPayload = JSON.stringify(parsed);
+  if (Buffer.byteLength(canonicalPayload, "utf8") > 512 * 1024) {
+    throw new Error("规范化后的目录 payload 超过 512 KiB 上限");
   }
-  const preferredApps = (parsed.apps?.releases ?? []).filter((r) => r.preferred === true);
-  if (
-    preferredApps.length !== 1 ||
-    preferredApps[0].version !== parsed.apps?.preferred_version ||
-    preferredApps[0].yanked === true
-  ) {
-    throw new Error("apps.releases 中必须且仅有一条未撤回的 preferred=true 且匹配 apps.preferred_version");
+  const checked = validateCatalogPayload(canonicalPayload);
+  if (!checked.ok) {
+    throw new Error(`目录载荷未通过服务端校验（validation.ts）：${checked.error}`);
   }
-  const preferredModels = (parsed.models?.releases ?? []).filter((m) => m.preferred === true);
-  if (
-    preferredModels.length !== 1 ||
-    preferredModels[0].model_id !== parsed.models?.preferred_model_id ||
-    preferredModels[0].deprecated === true
-  ) {
-    throw new Error("models.releases 中必须且仅有一条未弃用的 preferred=true 且匹配 models.preferred_model_id");
-  }
-  const seenLex = new Set();
-  for (const l of parsed.lexicons?.releases ?? []) {
-    if (!l.lexicon_id || seenLex.has(l.lexicon_id)) {
-      throw new Error(`lexicons.releases 存在非法或重复 lexicon_id：${l.lexicon_id}`);
-    }
-    seenLex.add(l.lexicon_id);
-    if (!String(l.filename ?? "").endsWith(".olp")) {
-      throw new Error(`lexicons.releases[${l.lexicon_id}].filename 必须以 .olp 结尾`);
-    }
-    if (!/^[0-9a-f]{64}$/.test(String(l.sha256 ?? ""))) {
-      throw new Error(`lexicons.releases[${l.lexicon_id}].sha256 必须为 64 位小写 hex`);
-    }
-  }
-  const seenRules = new Set();
-  for (const r of parsed.rules?.releases ?? []) {
-    if (!r.rule_id || seenRules.has(r.rule_id)) {
-      throw new Error(`rules.releases 存在非法或重复 rule_id：${r.rule_id}`);
-    }
-    seenRules.add(r.rule_id);
-    if (!String(r.filename ?? "").endsWith(".orp")) {
-      throw new Error(`rules.releases[${r.rule_id}].filename 必须以 .orp 结尾`);
-    }
-    if (!/^[0-9a-f]{64}$/.test(String(r.sha256 ?? ""))) {
-      throw new Error(`rules.releases[${r.rule_id}].sha256 必须为 64 位小写 hex`);
-    }
-  }
-  return { parsed, canonicalPayload: JSON.stringify(parsed) };
+  return { parsed: checked.catalog, canonicalPayload };
 }
 
-function runGpg(gpgArgs, inputBuffer) {
+function runGpg(gpgArgs, inputBuffer, extraEnv = null) {
   const gpgBin = process.env.OTOHA_GPG_BIN || "gpg";
   const res = spawnSync(gpgBin, gpgArgs, {
     input: inputBuffer,
     encoding: "utf8",
+    env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
   });
   if (res.error) {
     throw new Error(`无法调用 ${gpgBin}：${res.error.message}`);
@@ -271,14 +236,33 @@ function cmdSignGpg(args) {
   console.log(`OpenPGP 签名并自检通过：${path.resolve(outPath)} (seq=${parsed.catalog_seq}, primary_fpr=${primaryFpr})`);
 }
 
-function verifyGpgDetached(payloadBuf, armoredSig, expectedPrimaryFpr) {
+function verifyGpgDetached(payloadBuf, armoredSig, expectedPrimaryFpr, keyringJsonPath = null) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "otoha-gpg-verify-"));
   try {
     const dataFile = path.join(tmpDir, "payload.json");
     const sigFile = path.join(tmpDir, "payload.json.asc");
     fs.writeFileSync(dataFile, payloadBuf);
     fs.writeFileSync(sigFile, `${armoredSig}\n`, "utf8");
-    const statusOut = runGpg(["--status-fd", "1", "--verify", sigFile, dataFile]);
+
+    let extraEnv = null;
+    let trustedFprs = null;
+    if (keyringJsonPath) {
+      const gnupgHome = path.join(tmpDir, "gnupg");
+      fs.mkdirSync(gnupgHome, { mode: 0o700 });
+      extraEnv = { GNUPGHOME: gnupgHome };
+      const keyMap = JSON.parse(fs.readFileSync(String(keyringJsonPath), "utf8"));
+      trustedFprs = new Set(Object.keys(keyMap).map((k) => k.toUpperCase()));
+      if (expectedPrimaryFpr && !trustedFprs.has(expectedPrimaryFpr.toUpperCase())) {
+        throw new Error(
+          `信封 key_id (${expectedPrimaryFpr}) 不在受信公钥清单 ${keyringJsonPath} 中`,
+        );
+      }
+      for (const armoredPub of Object.values(keyMap)) {
+        runGpg(["--batch", "--import"], Buffer.from(String(armoredPub), "utf8"), extraEnv);
+      }
+    }
+
+    const statusOut = runGpg(["--status-fd", "1", "--verify", sigFile, dataFile], undefined, extraEnv);
     const validLine = statusOut
       .split(/\r?\n/)
       .find((line) => line.startsWith("[GNUPG:] VALIDSIG "));
@@ -294,6 +278,9 @@ function verifyGpgDetached(payloadBuf, armoredSig, expectedPrimaryFpr) {
         `OpenPGP 签发主指纹与信封 key_id 不一致（预期 ${expectedPrimaryFpr}，实际 ${primaryFpr}）`,
       );
     }
+    if (trustedFprs && !trustedFprs.has(primaryFpr)) {
+      throw new Error(`OpenPGP 签发主指纹 ${primaryFpr} 不在受信公钥清单中`);
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -304,16 +291,26 @@ function cmdVerifyGpg(args) {
   if (!inPath) {
     throw new Error("缺少必填参数：--in <OpenPGP 签名信封JSON>");
   }
-  const envelope = JSON.parse(fs.readFileSync(String(inPath), "utf8"));
+  const rawEnvelope = JSON.parse(fs.readFileSync(String(inPath), "utf8"));
+  const envCheck = validateSignedEnvelope(rawEnvelope);
+  if (!envCheck.ok) {
+    throw new Error(`签名信封格式非法：${envCheck.error}`);
+  }
+  const envelope = envCheck.envelope;
   if (envelope.sig_format !== "openpgp") {
     throw new Error(`信封 sig_format 为 ${envelope.sig_format ?? "ed25519"}，非 openpgp`);
+  }
+  const payloadCheck = validateCatalogPayload(envelope.payload);
+  if (!payloadCheck.ok) {
+    throw new Error(`目录载荷校验失败：${payloadCheck.error}`);
   }
   verifyGpgDetached(
     Buffer.from(String(envelope.payload), "utf8"),
     String(envelope.signature),
     String(envelope.key_id ?? ""),
+    args["keyring-json"] ? String(args["keyring-json"]) : null,
   );
-  const cat = JSON.parse(envelope.payload);
+  const cat = payloadCheck.catalog;
   console.log(
     `OpenPGP (gpg --verify) 验签通过：primary_fpr=${envelope.key_id}, seq=${cat.catalog_seq}, preferred_app=${cat.apps.preferred_version}, preferred_model=${cat.models.preferred_model_id}`,
   );

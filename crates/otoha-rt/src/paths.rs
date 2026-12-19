@@ -4,13 +4,7 @@
 
 use anyhow::Result;
 use serde::Serialize;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-};
-
-static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+use std::path::{Path, PathBuf};
 
 /// 返回默认配置文件路径（`~/.config/otoha/config.json`，支持 `OTOHA_CONFIG_PATH`）。
 pub fn default_config_path() -> PathBuf {
@@ -66,72 +60,31 @@ pub fn system_models_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-/// 创建用户私有目录（Unix `0700`）。
+/// 创建用户私有目录（拒绝符号链接，Unix `0700`）。
 pub fn ensure_private_dir(dir: &Path) -> Result<()> {
-    fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
-    }
-    Ok(())
+    otoha_protocol::fs_util::ensure_private_dir_no_symlink(dir)
 }
 
 /// 以原子临时文件替换方式写入 JSON 并限制为仅当前用户可读写（Unix `0600`）。
 pub fn write_atomic_json_private<T: Serialize>(path: &Path, value: &T) -> Result<()> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        ensure_private_dir(parent)?;
-    }
-    let bytes = serde_json::to_vec_pretty(value)?;
-    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("json.tmp.{}.{seq}", std::process::id()));
-    let write_res: Result<()> = (|| {
-        #[cfg(unix)]
-        {
-            use std::{io::Write, os::unix::fs::OpenOptionsExt};
-            let mut f = fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&tmp)?;
-            f.write_all(&bytes)?;
-            f.sync_all()?;
-        }
-        #[cfg(not(unix))]
-        {
-            fs::write(&tmp, &bytes)?;
-        }
-        fs::rename(&tmp, path)?;
-        Ok(())
-    })();
-    if write_res.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    write_res
+    otoha_protocol::fs_util::atomic_write_json_private(path, value)
 }
 
 /// 原子更新历史 `~/.local/share/otoha/model` 软链指向目标模型目录。
 pub fn update_model_symlink(link: &Path, target: &Path) {
-    #[cfg(unix)]
-    {
-        let tmp = link.with_extension(format!("tmp.{}", std::process::id()));
-        let _ = fs::remove_file(&tmp);
-        if std::os::unix::fs::symlink(target, &tmp).is_ok() {
-            let _ = fs::rename(&tmp, link);
-        }
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (link, target);
+    if let Err(e) = otoha_protocol::fs_util::atomic_swap_symlink(link, target) {
+        eprintln!(
+            "otoha-rt: 原子切换模型软链失败（{} -> {}）：{e}",
+            link.display(),
+            target.display()
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn write_atomic_json_private_is_safe_under_concurrent_writes() {

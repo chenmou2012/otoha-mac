@@ -21,7 +21,33 @@
     "published_at": "2026-12-18T13:06:59Z",
     "notes": "新增纯 Rust Fluent 2 原生候选框插件 fcitx5-otoha-ui（KDE Plasma Wayland / X11 支持临界阻尼弹簧、光标跟随、轻翻页动效、悬停高亮、简体回退链锁定与 X11 DPI 缩放/长预编辑防溢出）；Otoha Studio 升级为 WinUI 3 / Fluent 2 视觉体系；新增双拼紧凑原码预编辑模式、双拼显式单引号中英混输，并修复分号双拼顶屏边界与安装后自动重启守护进程。",
     "release_page_url": "https://github.com/sakura-madoromi/otoha-ime/releases/tag/v0.5.0-rc.2",
+    "linux_install_cmd": "curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh",
     "linux_aur_cmd": "curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh",
+    "linux": {
+      "filename": "otoha-0.5.0-rc.2-linux-x86_64.tar.gz",
+      "size_bytes": 16644139,
+      "sha256": "1b7affe7e7c8354d15ae0bd27eb36aa4aaf57ead6a904c46b3812b9b3b296b4e",
+      "mirrors": [
+        {
+          "name": "Cloudflare R2",
+          "url": "https://dl.otoha.madoromi.dev/releases/v0.5.0-rc.2/otoha-0.5.0-rc.2-linux-x86_64.tar.gz",
+          "priority": 1,
+          "region": "global"
+        },
+        {
+          "name": "GitHub Releases",
+          "url": "https://github.com/sakura-madoromi/otoha-ime/releases/download/v0.5.0-rc.2/otoha-0.5.0-rc.2-linux-x86_64.tar.gz",
+          "priority": 2,
+          "region": "global"
+        },
+        {
+          "name": "Cloudflare R2 (Legacy)",
+          "url": "https://otoha-updates.xyber-nova.space/releases/v0.5.0-rc.2/otoha-0.5.0-rc.2-linux-x86_64.tar.gz",
+          "priority": 3,
+          "region": "global"
+        }
+      ]
+    },
     "windows": null
   },
   "models": [
@@ -241,6 +267,12 @@
           "url": "https://otoha-updates.xyber-nova.space/models/otoha-20261202y.omp",
           "priority": 1,
           "region": "global"
+        },
+        {
+          "name": "GitHub Releases",
+          "url": "https://github.com/sakura-madoromi/otoha-ime/releases/download/model-20261202y/otoha-20261202y.omp",
+          "priority": 2,
+          "region": "global"
         }
       ]
     },
@@ -280,6 +312,12 @@
           "url": "https://otoha-updates.xyber-nova.space/models/otoha-20261202a.omp",
           "priority": 1,
           "region": "global"
+        },
+        {
+          "name": "GitHub Releases",
+          "url": "https://github.com/sakura-madoromi/otoha-ime/releases/download/model-20261202a/otoha-20261202a.omp",
+          "priority": 2,
+          "region": "global"
         }
       ]
     },
@@ -318,8 +356,92 @@
           "url": "https://otoha-updates.xyber-nova.space/models/otoha-20261129a-pro.omp",
           "priority": 1,
           "region": "global"
+        },
+        {
+          "name": "GitHub Releases",
+          "url": "https://github.com/sakura-madoromi/otoha-ime/releases/download/model-20261129a-pro/otoha-20261129a-pro.omp",
+          "priority": 2,
+          "region": "global"
         }
       ]
     }
-  ]
+  ],
+  "lexicons": [
+    {
+      "lexicon_id": "otoha-base-zh-max",
+      "display_name": "Otoha 百万级现代通用基础词库（分页版）",
+      "version": "1.0.0",
+      "role": "base",
+      "published_at": "2026-12-17T13:01:42Z",
+      "min_runtime_version": "0.5.0-rc.1",
+      "max_runtime_version": null,
+      "domain_tags": [
+        "general",
+        "zh-hans",
+        "large"
+      ],
+      "entry_count": 1909315,
+      "recommended_load_mode": "paged",
+      "deprecated": false,
+      "superseded_by": null,
+      "license": "GPL-3.0-or-later",
+      "summary": "1,909,315 条现代通用词条、全量单字、简繁与 Emoji 映射；采用 OLEX v2 4 KiB 分页按需加载（冷打开 0.13 ms，4 MiB 封顶页缓存），跨模型共享。",
+      "filename": "otoha-base-zh-max.olp",
+      "size_bytes": 26987778,
+      "sha256": "c1fc8d7f5f646003c3c1b31f86d17841884393f1f732c46038508c30510ce800",
+      "mirrors": [
+        {
+          "name": "Cloudflare R2",
+          "url": "https://dl.otoha.madoromi.dev/lexicons/otoha-base-zh-max.olp",
+          "priority": 1,
+          "region": "global"
+        },
+        {
+          "name": "Cloudflare R2 (Legacy)",
+          "url": "https://otoha-updates.xyber-nova.space/lexicons/otoha-base-zh-max.olp",
+          "priority": 2,
+          "region": "global"
+        }
+      ]
+    },
+    {
+      "lexicon_id": "otoha-culture-zh",
+      "display_name": "Otoha 中华文史扩展词库（成语·谚语·歇后语·古诗词）",
+      "version": "1.0.0",
+      "role": "domain",
+      "published_at": "2026-12-17T13:03:57Z",
+      "min_runtime_version": "0.5.0-rc.1",
+      "max_runtime_version": null,
+      "domain_tags": [
+        "culture",
+        "idiom",
+        "proverb",
+        "poetry"
+      ],
+      "entry_count": 92220,
+      "recommended_load_mode": "resident",
+      "deprecated": false,
+      "superseded_by": null,
+      "license": "MIT",
+      "summary": "92,220 条精选成语、谚语、歇后语与唐诗宋词经史名句（常驻内存 2.14 MiB），不劫持日常 Top-1，8 字以上双分句保留中文逗号。",
+      "filename": "otoha-culture-zh.olp",
+      "size_bytes": 2248991,
+      "sha256": "eb30c96fdb49cc2497ce13cbdac018ed424e2905217f09b8b39fbe52b8d32919",
+      "mirrors": [
+        {
+          "name": "Cloudflare R2",
+          "url": "https://dl.otoha.madoromi.dev/lexicons/otoha-culture-zh.olp",
+          "priority": 1,
+          "region": "global"
+        },
+        {
+          "name": "Cloudflare R2 (Legacy)",
+          "url": "https://otoha-updates.xyber-nova.space/lexicons/otoha-culture-zh.olp",
+          "priority": 2,
+          "region": "global"
+        }
+      ]
+    }
+  ],
+  "rules": []
 }

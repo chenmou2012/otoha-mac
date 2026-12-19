@@ -260,8 +260,7 @@ void OtohaEngine::keyEvent(const fcitx::InputMethodEntry&, fcitx::KeyEvent& even
     }
     if (st->shift_pressed_alone_ && st->shift_sym_ == sym) {
       st->shift_pressed_alone_ = false;
-      const uint64_t now = otoha::monotonic_us();
-      if (now >= st->shift_press_us_ && (now - st->shift_press_us_) <= 500000ULL) {
+      if (withinModifierOnlyTimeout(instance_->globalConfig(), st->shift_press_us_)) {
         switchAsciiMode(ic, st, !otoha_fsm_ascii_mode(st->fsm_), true);
         event.filterAndAccept();
       }

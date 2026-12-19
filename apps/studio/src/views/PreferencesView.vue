@@ -7,6 +7,7 @@ import LearningSection from "../components/preferences/LearningSection.vue";
 import TraceCaptureSection from "../components/preferences/TraceCaptureSection.vue";
 import TrayBehaviorSection from "../components/preferences/TrayBehaviorSection.vue";
 import PageHeader from "../components/ui/PageHeader.vue";
+import { DEFAULT_FLUENT_FONT_SIZE } from "../composables/useDashboardLayout";
 import type {
   AppModeEntry,
   LearningStatus,
@@ -117,7 +118,7 @@ const emit = defineEmits<{
     <FluentUiSection
       :enabled="fluentUiEnabled ?? true"
       :theme-mode="fluentUiTheme ?? 'auto'"
-      :font-size="fluentUiFontSize ?? 15"
+      :font-size="fluentUiFontSize ?? DEFAULT_FLUENT_FONT_SIZE"
       :reduced-motion="fluentUiReducedMotion ?? false"
       :saving="saving"
       @update="(p) => emit('update-fluent-ui', p)"

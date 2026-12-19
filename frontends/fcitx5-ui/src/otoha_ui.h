@@ -82,7 +82,8 @@ class OtohaUI final : public fcitx::UserInterface {
   uint64_t last_commit_ms_ = 0;
   std::string studio_prefs_path_;
   std::string last_display_;
-  std::time_t studio_prefs_mtime_ = 0;
+  std::time_t studio_prefs_mtime_sec_ = 0;
+  long studio_prefs_mtime_nsec_ = 0;
   bool studio_prefs_exists_ = false;
 
   fcitx::TrackableObjectReference<fcitx::InputContext> last_ic_;

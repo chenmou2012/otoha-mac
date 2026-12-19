@@ -22,11 +22,10 @@
 #include <sys/stat.h>
 
 #include <algorithm>
-#include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
-#include <optional>
-#include <sstream>
+#include <nlohmann/json.hpp>
 #include <vector>
 
 namespace otoha::fcitx5_ui {
@@ -87,52 +86,6 @@ void flattenTextWithUnderline(const fcitx::Text& text, std::string& out_str,
       }
     }
   }
-}
-
-/// 零依赖提取扁平 JSON 键对应的值起点（用于读取 studio_ui.json 顶层标量偏好）。
-std::optional<size_t> findJsonScalarValuePos(const std::string& raw, const std::string& key) {
-  const std::string needle = "\"" + key + "\"";
-  size_t pos = 0;
-  while ((pos = raw.find(needle, pos)) != std::string::npos) {
-    size_t p = pos + needle.size();
-    while (p < raw.size() && std::isspace(static_cast<unsigned char>(raw[p]))) ++p;
-    if (p < raw.size() && raw[p] == ':') {
-      ++p;
-      while (p < raw.size() && std::isspace(static_cast<unsigned char>(raw[p]))) ++p;
-      if (p < raw.size()) return p;
-    }
-    pos += needle.size();
-  }
-  return std::nullopt;
-}
-
-std::optional<std::string> parseJsonStringField(const std::string& raw, const std::string& key) {
-  auto pos = findJsonScalarValuePos(raw, key);
-  if (!pos || raw[*pos] != '"') return std::nullopt;
-  size_t i = *pos + 1;
-  std::string out;
-  while (i < raw.size() && raw[i] != '"') {
-    if (raw[i] == '\\' && i + 1 < raw.size()) ++i;
-    out.push_back(raw[i++]);
-  }
-  return (i < raw.size() && raw[i] == '"') ? std::optional<std::string>(out) : std::nullopt;
-}
-
-std::optional<bool> parseJsonBoolField(const std::string& raw, const std::string& key) {
-  auto pos = findJsonScalarValuePos(raw, key);
-  if (!pos) return std::nullopt;
-  if (raw.compare(*pos, 4, "true") == 0) return true;
-  if (raw.compare(*pos, 5, "false") == 0) return false;
-  return std::nullopt;
-}
-
-std::optional<float> parseJsonFloatField(const std::string& raw, const std::string& key) {
-  auto pos = findJsonScalarValuePos(raw, key);
-  if (!pos) return std::nullopt;
-  char* end = nullptr;
-  const float val = std::strtof(raw.c_str() + *pos, &end);
-  if (end == raw.c_str() + *pos) return std::nullopt;
-  return val;
 }
 
 }  // namespace
@@ -202,40 +155,49 @@ bool OtohaUI::reloadStudioPrefsIfChanged(bool force) {
   if (!exists) {
     if (!force && !studio_prefs_exists_) return false;
     studio_prefs_exists_ = false;
-    studio_prefs_mtime_ = 0;
+    studio_prefs_mtime_sec_ = 0;
+    studio_prefs_mtime_nsec_ = 0;
     settings_ = UiSettings{};
     return true;
   }
-  if (!force && studio_prefs_exists_ && st.st_mtime == studio_prefs_mtime_) {
+  if (!force && studio_prefs_exists_ && st.st_mtim.tv_sec == studio_prefs_mtime_sec_ &&
+      st.st_mtim.tv_nsec == studio_prefs_mtime_nsec_) {
     return false;
   }
   studio_prefs_exists_ = true;
-  studio_prefs_mtime_ = st.st_mtime;
+  studio_prefs_mtime_sec_ = st.st_mtim.tv_sec;
+  studio_prefs_mtime_nsec_ = st.st_mtim.tv_nsec;
 
   try {
     std::ifstream in(studio_prefs_path_);
     if (!in.is_open()) return false;
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    const std::string raw = ss.str();
+    const auto parsed = nlohmann::json::parse(in, nullptr, /*allow_exceptions=*/false);
+    if (!parsed.is_object()) return false;
 
     UiSettings next;
-    if (auto theme = parseJsonStringField(raw, "theme")) {
-      next.studio_theme_light = (*theme == "light");
+    if (auto it = parsed.find("theme"); it != parsed.end() && it->is_string()) {
+      next.studio_theme_light = (it->get_ref<const std::string&>() == "light");
     }
-    if (auto en = parseJsonBoolField(raw, "fcitx5_fluent_ui_enabled")) {
-      next.enabled = *en;
+    if (auto it = parsed.find("fcitx5_fluent_ui_enabled");
+        it != parsed.end() && it->is_boolean()) {
+      next.enabled = it->get<bool>();
     }
-    if (auto pref = parseJsonStringField(raw, "fcitx5_fluent_ui_theme")) {
-      if (*pref == "dark") next.theme_pref = UiThemePref::Dark;
-      else if (*pref == "light") next.theme_pref = UiThemePref::Light;
+    if (auto it = parsed.find("fcitx5_fluent_ui_theme"); it != parsed.end() && it->is_string()) {
+      const auto& pref = it->get_ref<const std::string&>();
+      if (pref == "dark") next.theme_pref = UiThemePref::Dark;
+      else if (pref == "light") next.theme_pref = UiThemePref::Light;
       else next.theme_pref = UiThemePref::Auto;
     }
-    if (auto fs = parseJsonFloatField(raw, "fcitx5_fluent_ui_font_size")) {
-      next.font_size_px = std::clamp(*fs, 11.0f, 28.0f);
+    if (auto it = parsed.find("fcitx5_fluent_ui_font_size");
+        it != parsed.end() && it->is_number()) {
+      const float fs = it->get<float>();
+      if (std::isfinite(fs)) {
+        next.font_size_px = std::clamp(fs, 11.0f, 28.0f);
+      }
     }
-    if (auto rm = parseJsonBoolField(raw, "fcitx5_fluent_ui_reduced_motion")) {
-      next.reduced_motion = *rm;
+    if (auto it = parsed.find("fcitx5_fluent_ui_reduced_motion");
+        it != parsed.end() && it->is_boolean()) {
+      next.reduced_motion = it->get<bool>();
     }
     settings_ = next;
     return true;

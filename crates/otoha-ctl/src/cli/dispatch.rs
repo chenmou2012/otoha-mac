@@ -832,27 +832,25 @@ fn handle_learning(ep: &str, mode: OutputMode, action: LearningCmd) -> CtlResult
                 Ok(())
             }
             AppModeCmd::Set { app, mode: m } => {
-                let app_trimmed = app.trim().to_owned();
-                if app_trimmed.is_empty() {
-                    return Err(CtlError::invalid_argument("应用标识不能为空"));
+                let app_trimmed = app.trim();
+                if app_trimmed.is_empty()
+                    || app_trimmed.len() > 128
+                    || app_trimmed.chars().any(char::is_control)
+                {
+                    return Err(CtlError::invalid_argument("无效的应用标识"));
                 }
                 let normalized_mode = m.trim().to_ascii_lowercase();
-                if !matches!(normalized_mode.as_str(), "zh" | "en") {
+                if !matches!(normalized_mode.as_str(), "zh" | "en" | "auto") {
                     return Err(CtlError::invalid_argument(format!(
-                        "非法初始模式：{m}（仅支持 zh 或 en）"
+                        "非法初始模式：{m}（仅支持 auto、zh 或 en）"
                     )));
                 }
-                let cur = call_rpc(ep, &json!({"type": "get_config"}), RPC_SHORT)?;
-                let mut overrides = cur["config"]["app_mode_overrides"]
-                    .as_object()
-                    .cloned()
-                    .unwrap_or_default();
-                overrides.insert(app_trimmed, Value::String(normalized_mode));
                 let val = call_rpc(
                     ep,
                     &json!({
-                        "type": "update_config",
-                        "patch": { "app_mode_overrides": Value::Object(overrides) }
+                        "type": "set_app_mode_override",
+                        "app": app_trimmed,
+                        "mode": normalized_mode,
                     }),
                     RPC_SHORT,
                 )?;

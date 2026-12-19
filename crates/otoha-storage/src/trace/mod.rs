@@ -44,8 +44,7 @@ use filter::{prepare_blocked_keywords, record_matches_blocked_keywords};
 use pgp_crypto::encrypt_jsonl_for_recipient;
 use std::{
     collections::HashMap,
-    fs::{self, OpenOptions},
-    io::Write,
+    fs,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -966,68 +965,17 @@ fn estimate_record_bytes(rec: &TraceRecordV1) -> usize {
     n
 }
 
-fn ensure_private_dir_no_symlink(dir: &Path) -> Result<()> {
-    if let Ok(meta) = fs::symlink_metadata(dir) {
-        ensure!(
-            !meta.file_type().is_symlink() && meta.is_dir(),
-            "拒绝写入符号链接或非目录路径：{}",
-            dir.display()
-        );
-    } else {
-        fs::create_dir_all(dir)
-            .with_context(|| format!("创建加密语料目录失败：{}", dir.display()))?;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
-    }
-    Ok(())
-}
-
 fn write_encrypted_chunk(
     root_dir: &Path,
     date_dir: &Path,
     file_name: &str,
     ciphertext: &[u8],
 ) -> Result<()> {
-    ensure_private_dir_no_symlink(root_dir)?;
-    ensure_private_dir_no_symlink(date_dir)?;
+    otoha_protocol::fs_util::ensure_private_dir_no_symlink(root_dir)?;
+    otoha_protocol::fs_util::ensure_private_dir_no_symlink(date_dir)?;
     let final_path = date_dir.join(file_name);
-    let tmp_path = date_dir.join(format!(".{file_name}.tmp"));
-    let mut opts = OpenOptions::new();
-    // 原子排他创建临时文件，杜绝检查与打开之间的符号链接竞态
-    opts.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
-    }
-    let mut f = opts
-        .open(&tmp_path)
-        .with_context(|| format!("创建密文临时文件失败：{}", tmp_path.display()))?;
-    let write_res = (|| -> Result<()> {
-        f.write_all(ciphertext)?;
-        f.sync_all()?;
-        drop(f);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600));
-        }
-        fs::rename(&tmp_path, &final_path).with_context(|| {
-            format!(
-                "原子替换密文文件失败：{} -> {}",
-                tmp_path.display(),
-                final_path.display()
-            )
-        })?;
-        Ok(())
-    })();
-    if let Err(err) = write_res {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
-    }
+    otoha_protocol::fs_util::atomic_write_bytes(&final_path, ciphertext, 0o600, true)
+        .with_context(|| format!("原子写入密文文件失败：{}", final_path.display()))?;
     Ok(())
 }
 

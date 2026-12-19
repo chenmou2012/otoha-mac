@@ -192,13 +192,13 @@ const macMaintainerUrl = buildMaintainerIssueUrl("macos");
     </div>
 
     <!-- Windows · Tier 2 面板 -->
-    <div v-else-if="activeTab === 'windows' && win" id="windows" class="dl-panel is-windows">
+    <div v-else-if="activeTab === 'windows'" id="windows" class="dl-panel is-windows">
       <div class="dl-notice is-warning">
         <AlertTriangle :size="16" :stroke-width="2" class="dl-notice-icon" />
         <div class="dl-notice-body">
           <strong>Windows 当前为 Tier 2 次级支持 · 正在招募平台维护者：</strong>
           <span>
-            不保证所有环境开箱即用，但基础链路完整，通常经少量排查修复即可正常使用。核心引擎与
+            不保证所有环境开箱即用，当前发版重心聚焦 Linux（Fcitx5），核心引擎与
             <code>otoha-session</code> 已跨平台共享，欢迎熟悉 TSF / C++ / Inno Setup 的开发者认领维护。
           </span>
         </div>
@@ -206,34 +206,62 @@ const macMaintainerUrl = buildMaintainerIssueUrl("macos");
 
       <div class="dl-panel-head">
         <div class="dl-title-wrap">
-          <span class="dl-tier-pill is-t2 otoha-num">Tier 2 · 次级可用</span>
-          <h3 class="dl-title">Otoha {{ releases.app.version }}（Windows 64 位安装包）</h3>
+          <span class="dl-tier-pill is-t2 otoha-num">Tier 2 · 社区维护</span>
+          <h3 class="dl-title">
+            {{ win ? `Otoha ${releases.app.version}（Windows 64 位安装包）` : `Otoha ${releases.app.version} · Windows 暂未提供预编译安装包` }}
+          </h3>
         </div>
-        <span class="dl-size-pill otoha-num">{{ formatMiB(win.size_bytes) }}</span>
+        <span v-if="win" class="dl-size-pill otoha-num">{{ formatMiB(win.size_bytes) }}</span>
       </div>
 
-      <p class="dl-desc">
+      <p v-if="win" class="dl-desc">
         基于独立命名空间的 Weasel TSF 前端（5 组独立 COM GUID 与独立注册表路径），可与官方小狼毫互不干扰共存；内置纯 Rust 推理守护进程与基础模型。
+      </p>
+      <p v-else class="dl-desc">
+        本版本（{{ releases.app.version }}）未构建 Windows 预编译包；仓库保留独立命名空间的 Weasel TSF 前端源码（<code>frontends/windows-weasel/</code>），历史归档安装包可在 GitHub Releases 中获取，或按文档自行从源码编译。
       </p>
 
       <div class="dl-actions">
-        <a
-          v-if="win.mirrors[0]"
-          :href="win.mirrors[0].url"
-          class="dl-btn is-primary"
-          rel="noopener noreferrer"
-        >
-          <Download :size="16" :stroke-width="2" />
-          <span>下载安装包（Cloudflare R2）</span>
-        </a>
-        <a
-          v-if="win.mirrors[1]"
-          :href="win.mirrors[1].url"
-          class="dl-btn is-secondary"
-          rel="noopener noreferrer"
-        >
-          <span>GitHub 备用镜像</span>
-        </a>
+        <template v-if="win">
+          <a
+            v-if="win.mirrors[0]"
+            :href="win.mirrors[0].url"
+            class="dl-btn is-primary"
+            rel="noopener noreferrer"
+          >
+            <Download :size="16" :stroke-width="2" />
+            <span>下载安装包（Cloudflare R2）</span>
+          </a>
+          <a
+            v-if="win.mirrors[1]"
+            :href="win.mirrors[1].url"
+            class="dl-btn is-secondary"
+            rel="noopener noreferrer"
+          >
+            <span>GitHub 备用镜像</span>
+          </a>
+        </template>
+        <template v-else>
+          <a
+            :href="`${GITHUB_REPO_URL}/releases`"
+            class="dl-btn is-primary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Download :size="16" :stroke-width="2" />
+            <span>查看 GitHub 历史归档版本</span>
+            <ExternalLink :size="13" :stroke-width="1.9" />
+          </a>
+          <a
+            :href="`${GITHUB_REPO_URL}/tree/main/frontends/windows-weasel`"
+            class="dl-btn is-secondary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>查看 Windows 前端源码</span>
+            <ExternalLink :size="14" :stroke-width="1.8" />
+          </a>
+        </template>
         <a
           :href="winMaintainerUrl"
           class="dl-btn is-amber"

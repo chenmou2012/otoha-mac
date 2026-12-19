@@ -257,6 +257,40 @@ pub(super) fn handle_admin_message<W: Write + Send + 'static>(
                 ),
             }
         }
+        Message::SetAppModeOverride { app, mode } => {
+            match shared
+                .config_store
+                .set_app_mode_override(&app, mode.as_deref())
+            {
+                Ok((cfg_ver, cfg, app_key, normalized_mode)) => {
+                    if !cfg.privacy_mode {
+                        shared
+                            .learning_store
+                            .evict_manual_app_modes_matching(&app_key);
+                    }
+                    reply_writer(
+                        writer,
+                        &json!({
+                            "type": "set_app_mode_override",
+                            "ok": true,
+                            "app": app_key,
+                            "mode": normalized_mode,
+                            "config_version": cfg_ver,
+                            "config": cfg,
+                        }),
+                    );
+                }
+                Err(e) => reply_writer(
+                    writer,
+                    &json!({
+                        "type": "set_app_mode_override",
+                        "ok": false,
+                        "code": "INVALID_ARGUMENT",
+                        "error": e.to_string(),
+                    }),
+                ),
+            }
+        }
         Message::GetTraceStatus => {
             let (_, cfg) = shared.config_store.snapshot();
             let status = shared.trace_recorder.status(&cfg);

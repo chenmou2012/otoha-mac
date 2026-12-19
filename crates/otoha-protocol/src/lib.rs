@@ -4,6 +4,7 @@
 //! 作为 `otoha-runtime` 与 `otoha-ctl` 的单一协议事实来源，避免多端重复维护结构体与传输实现。
 
 pub mod client;
+pub mod fs_util;
 pub mod lock;
 pub mod messages;
 pub mod types;

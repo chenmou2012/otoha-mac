@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 #[cfg(unix)]
 use std::{
     fs::{self, File, OpenOptions},
-    io::{self, BufReader, Read, Write},
+    io::{self, BufReader, Read},
     os::unix::fs::PermissionsExt,
     path::{Component, Path, PathBuf},
     process::{Command, Stdio},
@@ -391,66 +391,11 @@ fn verify_archive_if_requested(
 }
 
 #[cfg(unix)]
-fn atomic_swap_symlink(link_path: &Path, target: &Path) -> Result<()> {
-    if let Some(parent) = link_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp_link = link_path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
-    let _ = fs::remove_file(&tmp_link);
-    std::os::unix::fs::symlink(target, &tmp_link)
-        .with_context(|| format!("创建临时软链失败：{}", tmp_link.display()))?;
-    if let Err(e) = fs::rename(&tmp_link, link_path) {
-        let _ = fs::remove_file(&tmp_link);
-        return Err(e).with_context(|| format!("原子切换软链失败：{}", link_path.display()));
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn atomic_copy_file(src: &Path, dst: &Path, mode: u32) -> Result<()> {
-    if let Some(parent) = dst.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = dst.with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
-    if let Err(e) = fs::copy(src, &tmp)
-        .with_context(|| format!("复制文件失败：{}", src.display()))
-        .and_then(|_| {
-            fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))
-                .with_context(|| format!("设置文件权限失败：{}", tmp.display()))
-        })
-    {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp, dst) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e).with_context(|| format!("原子替换文件失败：{}", dst.display()));
-    }
-    Ok(())
-}
+use otoha_protocol::fs_util::{atomic_copy_file, atomic_swap_symlink};
 
 #[cfg(unix)]
 fn atomic_write_bytes(dst: &Path, bytes: &[u8], mode: u32) -> Result<()> {
-    if let Some(parent) = dst.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = dst.with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
-    let write_res = (|| -> Result<()> {
-        let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(mode))?;
-        Ok(())
-    })();
-    if let Err(e) = write_res {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp, dst) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e).with_context(|| format!("原子写入文件失败：{}", dst.display()));
-    }
-    Ok(())
+    otoha_protocol::fs_util::atomic_write_bytes(dst, bytes, mode, false)
 }
 
 #[cfg(unix)]

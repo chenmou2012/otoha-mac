@@ -115,14 +115,6 @@ class OtohaPunctAction final : public fcitx::Action {
   OtohaEngine* engine_;
 };
 
-bool withinModifierOnlyTimeout(const fcitx::GlobalConfig& gcfg, uint64_t press_us) {
-  const int timeout_ms = resolveModifierOnlyTimeoutMs(gcfg);
-  if (timeout_ms < 0) return true;
-  if (timeout_ms == 0) return false;
-  const uint64_t now = otoha::monotonic_us();
-  return now >= press_us && (now - press_us) <= static_cast<uint64_t>(timeout_ms) * 1000ULL;
-}
-
 /// 使用 volatile 字节写入防止编译器死存储消除（DSE）跳过敏感栈缓冲零化。
 void zeroizeBytes(void* ptr, size_t len) {
   if (!ptr || len == 0) return;
@@ -142,6 +134,14 @@ struct ZeroizeStringGuard {
 };
 
 }  // namespace
+
+bool withinModifierOnlyTimeout(const fcitx::GlobalConfig& gcfg, uint64_t press_us) {
+  const int timeout_ms = resolveModifierOnlyTimeoutMs(gcfg);
+  if (timeout_ms < 0) return true;
+  if (timeout_ms == 0) return false;
+  const uint64_t now = otoha::monotonic_us();
+  return now >= press_us && (now - press_us) <= static_cast<uint64_t>(timeout_ms) * 1000ULL;
+}
 
 OtohaState::~OtohaState() {
   cancelHintTimer();

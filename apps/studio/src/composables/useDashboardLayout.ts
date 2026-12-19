@@ -147,6 +147,18 @@ function buildPreset(preset: DashboardPresetId): WidgetLayoutItem[] {
 const STORAGE_LAYOUT_KEY = "otoha.studio.dashboard.layout.v2";
 const LEGACY_MIGRATION_FLAG = "otoha.studio.dashboard.migrated.minimal.v2";
 
+export const DEFAULT_FLUENT_FONT_SIZE = 17.5;
+export const MIN_FLUENT_FONT_SIZE = 11;
+export const MAX_FLUENT_FONT_SIZE = 28;
+export const FLUENT_FONT_SIZE_STEP = 0.5;
+
+/** 三端（Studio / fcitx5-ui / otoha-ui-renderer）统一的候选窗字号钳制（11.0–28.0 px，步进 0.5）。 */
+export function clampFluentFontSize(raw: number): number {
+  if (!Number.isFinite(raw)) return DEFAULT_FLUENT_FONT_SIZE;
+  const snapped = Math.round(raw / FLUENT_FONT_SIZE_STEP) * FLUENT_FONT_SIZE_STEP;
+  return Math.min(MAX_FLUENT_FONT_SIZE, Math.max(MIN_FLUENT_FONT_SIZE, snapped));
+}
+
 function normalizeLayout(raw: WidgetLayoutItem[] | null | undefined): WidgetLayoutItem[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return buildPreset("minimal");
@@ -173,7 +185,7 @@ const minimizeToTray = ref(false);
 const autostartTray = ref(false);
 const fluentUiEnabled = ref(true);
 const fluentUiTheme = ref<"auto" | "dark" | "light">("auto");
-const fluentUiFontSize = ref(17.5);
+const fluentUiFontSize = ref(DEFAULT_FLUENT_FONT_SIZE);
 const fluentUiReducedMotion = ref(false);
 const initialized = ref(false);
 
@@ -265,19 +277,22 @@ export function useDashboardLayout() {
           typeof prefs.fcitx5_fluent_ui_font_size === "number" &&
           Number.isFinite(prefs.fcitx5_fluent_ui_font_size)
         ) {
-          fluentUiFontSize.value = Math.min(26, Math.max(12, Math.round(prefs.fcitx5_fluent_ui_font_size * 2) / 2));
+          fluentUiFontSize.value = clampFluentFontSize(prefs.fcitx5_fluent_ui_font_size);
         }
         if (typeof prefs.fcitx5_fluent_ui_reduced_motion === "boolean") {
           fluentUiReducedMotion.value = prefs.fcitx5_fluent_ui_reduced_motion;
         }
-        const alreadyMigrated = localStorage.getItem(LEGACY_MIGRATION_FLAG) === "1";
-        if (!alreadyMigrated) {
-          // 激进迁移旧版 12 模块默认布局至精简 5 模块，仅执行一次并立即落盘
+        if (Array.isArray(prefs.dashboard_layout) && prefs.dashboard_layout.length > 0) {
+          layout.value = normalizeLayout(prefs.dashboard_layout);
+          try {
+            localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(layout.value));
+            localStorage.setItem(LEGACY_MIGRATION_FLAG, "1");
+          } catch {
+            // 忽略浏览器存储不可用场景
+          }
+        } else {
           layout.value = buildPreset("minimal");
           await persist();
-        } else if (Array.isArray(prefs.dashboard_layout)) {
-          layout.value = normalizeLayout(prefs.dashboard_layout);
-          localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(layout.value));
         }
       }
     } catch {
@@ -379,7 +394,7 @@ export function useDashboardLayout() {
     if (patch.enabled !== undefined) fluentUiEnabled.value = patch.enabled;
     if (patch.themeMode !== undefined) fluentUiTheme.value = patch.themeMode;
     if (patch.fontSize !== undefined) {
-      fluentUiFontSize.value = Math.min(22, Math.max(12, Math.round(patch.fontSize)));
+      fluentUiFontSize.value = clampFluentFontSize(patch.fontSize);
     }
     if (patch.reducedMotion !== undefined) fluentUiReducedMotion.value = patch.reducedMotion;
     try {

@@ -351,8 +351,8 @@ export function validateCatalogPayload(payloadStr: string): { ok: true; catalog:
         return { ok: false, error: `${ctx}.superseded_by 不能指向自身` };
       }
     }
-    if (typeof m.license !== "string" || m.license.trim().length === 0) {
-      return { ok: false, error: `${ctx}.license 不能为空` };
+    if (typeof m.license !== "string" || m.license.trim().length === 0 || m.license.length > 128) {
+      return { ok: false, error: `${ctx}.license 不能为空且不得超过 128 字符` };
     }
     if (
       typeof m.filename !== "string" ||

@@ -48,11 +48,59 @@ export interface ModelRelease {
   mirrors: MirrorLink[];
 }
 
+export interface LinuxPortableRelease {
+  filename: string;
+  size_bytes: number;
+  sha256: string;
+  mirrors: MirrorLink[];
+}
+
 export interface WindowsInstallerRelease {
   filename: string;
   size_bytes: number;
   sha256: string;
   sha256_url: string;
+  mirrors: MirrorLink[];
+}
+
+export interface LexiconRelease {
+  lexicon_id: string;
+  display_name: string;
+  version: string;
+  role: "base" | "domain" | "patch" | "mapping" | string;
+  published_at: string;
+  min_runtime_version: string;
+  max_runtime_version?: string | null;
+  domain_tags: string[];
+  entry_count?: number | null;
+  recommended_load_mode?: "resident" | "paged" | null;
+  deprecated?: boolean;
+  superseded_by?: string | null;
+  license: string;
+  summary: string;
+  filename: string;
+  size_bytes: number;
+  sha256: string;
+  mirrors: MirrorLink[];
+}
+
+export interface RuleRelease {
+  rule_id: string;
+  display_name: string;
+  version: string;
+  published_at: string;
+  min_runtime_version: string;
+  max_runtime_version?: string | null;
+  rhai_api_version: number;
+  permissions: string[];
+  hooks: string[];
+  deprecated?: boolean;
+  superseded_by?: string | null;
+  license: string;
+  summary: string;
+  filename: string;
+  size_bytes: number;
+  sha256: string;
   mirrors: MirrorLink[];
 }
 
@@ -68,10 +116,14 @@ export interface ReleasesManifest {
     published_at: string;
     notes: string;
     release_page_url: string;
+    linux_install_cmd?: string;
     linux_aur_cmd: string;
+    linux?: LinuxPortableRelease | null;
     windows: WindowsInstallerRelease | null;
   };
   models: ModelRelease[];
+  lexicons?: LexiconRelease[];
+  rules?: RuleRelease[];
 }
 
 export const releases = rawReleases as ReleasesManifest;

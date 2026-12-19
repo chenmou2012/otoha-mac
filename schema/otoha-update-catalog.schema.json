@@ -29,7 +29,8 @@
     "payload": {
       "type": "string",
       "description": "规范化 JSON 字符串，解析后必须符合 $defs.catalogPayload。",
-      "minLength": 2
+      "minLength": 2,
+      "maxLength": 524288
     }
   },
   "$defs": {
@@ -376,19 +377,21 @@
     },
     "shortLexiconOnlyFlag": {
       "type": "object",
+      "deprecated": true,
+      "description": "已废弃的向后兼容字段：v0.5+ 客户端解析时忽略该开关，仅保留协议 Schema 兼容。",
       "required": ["enabled"],
       "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "临时开关：开启后对不超过 max_chars 字的短输入跳过神经推理，直接使用传统词库。"
+          "description": "历史临时开关（已废弃，不再触发短词跳过神经推理）。"
         },
         "max_chars": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4,
           "default": 2,
-          "description": "短词直出传统词库的默认最大字数上限（1~4 字，默认 2 字）。"
+          "description": "历史短词阈值字段（已废弃，1~4 字）。"
         }
       }
     },
@@ -396,7 +399,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "short_lexicon_only": { "$ref": "#/$defs/shortLexiconOnlyFlag" }
+        "short_lexicon_only": {
+          "$ref": "#/$defs/shortLexiconOnlyFlag",
+          "deprecated": true
+        }
       }
     },
     "catalogPayload": {

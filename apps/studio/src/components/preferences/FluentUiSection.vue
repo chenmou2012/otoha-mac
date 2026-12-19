@@ -1,6 +1,11 @@
 <script setup lang="ts">
 /** Linux Fcitx5 流畅动效候选框（fcitx5-otoha-ui）设置分区：通过 studio_ui.json 与插件热同步。 */
 import { Palette, Sparkles, Type, Wind } from "lucide-vue-next";
+import {
+  FLUENT_FONT_SIZE_STEP,
+  MAX_FLUENT_FONT_SIZE,
+  MIN_FLUENT_FONT_SIZE,
+} from "../../composables/useDashboardLayout";
 import SegmentedControl from "../ui/SegmentedControl.vue";
 import SettingsCard from "../ui/SettingsCard.vue";
 import SettingsGroup from "../ui/SettingsGroup.vue";
@@ -81,9 +86,9 @@ const THEME_OPTIONS: { value: FluentUiThemeMode; label: string }[] = [
             <input
               :value="fontSize"
               type="range"
-              min="12"
-              max="26"
-              step="0.5"
+              :min="MIN_FLUENT_FONT_SIZE"
+              :max="MAX_FLUENT_FONT_SIZE"
+              :step="FLUENT_FONT_SIZE_STEP"
               :disabled="saving"
               class="otoha-range flex-1"
               @change="

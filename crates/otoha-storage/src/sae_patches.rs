@@ -9,10 +9,9 @@
 //!
 //! 许可证：GPL-3.0-or-later
 
-use crate::paths::{ensure_private_dir, set_private_file_permissions};
 use anyhow::{Context, Result, bail, ensure};
 use chrono::{DateTime, Utc};
-use otoha_protocol::types::InstalledSaePatch;
+use otoha_protocol::{fs_util::atomic_write_bytes, types::InstalledSaePatch};
 use otoha_rt::{
     inference::{SaePatchSet, list_models_multi},
     package::{
@@ -23,15 +22,9 @@ use otoha_rt::{
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
 };
-
-static SAE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 显式禁用某 OMP 模型的 SAE 补丁（包括忽略模型内嵌 `sae_patch.safetensors`）。
 pub const SAE_PATCH_DISABLED: &str = "__none__";
@@ -222,29 +215,8 @@ pub fn import_sae_patch(
         .with_context(|| format!("读取 SAE 补丁源文件失败：{}", source_path.display()))?;
     let size_bytes = raw_bytes.len() as u64;
 
-    let model_patch_dir = sae_patches_dir.join(model_id);
-    ensure_private_dir(&model_patch_dir)?;
     let dest = external_patch_path(sae_patches_dir, model_id, &patch_id);
-    let seq = SAE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = model_patch_dir.join(format!(".{patch_id}.tmp.{}.{seq}", std::process::id()));
-    let write_res: Result<()> = (|| {
-        {
-            let mut f = fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .open(&tmp)?;
-            f.write_all(&raw_bytes)?;
-            f.sync_all()?;
-        }
-        let _ = set_private_file_permissions(&tmp);
-        fs::rename(&tmp, &dest)?;
-        Ok(())
-    })();
-    if let Err(e) = write_res {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
+    atomic_write_bytes(&dest, &raw_bytes, 0o600, true)?;
 
     let installed = InstalledSaePatch {
         patch_id,
