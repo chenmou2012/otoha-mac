@@ -63,15 +63,19 @@ description: 利用官方随权重公开的 SAE 特征包与稀疏 JumpReLU 特�
 请先阅读 Otoha 官方 SAE 模型定制技能文档，并严格按其中的流程与回归红线执行：
 https://raw.githubusercontent.com/sakura-madoromi/otoha-ime/main/skills/otoha-sae-customizer/SKILL.md
 
-当前工作目录包含官方源权重与解压后的 SAE 数据包：
-- 源权重：`./m261216flash-soup-best-ptbf16.pt`
-- SAE 目录：`./otoha-v2-flash-1217-sae/`
+开始前请先运行 `otohactl model list` 核对本机当前激活的 OMP 模型，确认与下面准备的源权重和 SAE 数据包一致（如不一致请先提醒我）：
+- 源权重：`./m261216flash-soup-best-ptbf16.pt`（如定制 Pro 请改为 `./m261212pro-soup-best-ptbf16.pt`）
+- SAE 目录：`./otoha-v2-flash-1217-sae/`（如定制 Pro 请改为 `./otoha-v2-pro-1215-sae/`）
 
 我想定制的打字偏好与目标用例如下：
 1. <填入你的偏好描述，例如：偏日常口语 / 偏编程技术语境 / 修正特定同音词>
 2. <粘贴你的 5–20 条真实前文+拼音+期望输出>
 
-请完成特征检索、CPU 前向因果验证、生成 `edits.json`（优先编译稀疏 JumpReLU 特征补丁）、在我的目标集、反义负对照集与包内 `sanity_100.jsonl` 通用保底集上跑修改前后 Beam-3 回归对比；只有确认通用保底集回退 <= 1% 且负对照不崩坏时，再输出最终补丁（或定制 `.omp`）并告诉我前后对比结果和生效命令。
+请按以下红线完成定制：
+1. 先做分诊并完成特征检索与 CPU 逐位置因果验证（若 `features.jsonl` 查不到稀疏字，改用出错音节位置的精确梯度归因）；
+2. 优先编译稀疏 JumpReLU 特征补丁（`sae_patch.safetensors`），并在目标集、3–5 条未见泛化句、反义负对照集与 `sanity_100.jsonl` 上跑 BF16 Beam-3 回归对比；
+3. 若本机已安装 `otoha-runtime`，必须额外用 `otoha-runtime infer --sae-patch` 对我实际运行的量化 OMP 模型复验目标集与负对照；
+4. 只有确认 `sanity_100.jsonl` 回退 <= 1.0 pp 且 BF16 与真实量化模型上的负对照均不崩坏时，才输出最终补丁、前后对比表与生效命令；如果分诊或实测发现不适合用 SAE 强改，请直接停下说明原因并给出更稳妥的替代方案（例如用户短语或 OLP 词库）。
 ```
 
 ### 4. 导入补丁生效
@@ -135,14 +139,18 @@ otohactl model import ./my-otoha-flash-custom.omp --switch
 
 我们在 Otoha V2 的 6 个关键信息枢纽位点上训练了 BatchTopK SAE。`sae_patch.safetensors` 统一使用 6 个规范位点键名（`build-patch` 会自动把 Flash / Pro 数据包中的位点名映射过去）：
 
-| 规范位点键名（`sae_patch`） | 数据包位点名（Flash / Pro） | 模型位置与分工 | 适合调节的诉求 |
-| :--- | :--- | :--- | :--- |
-| `ctx_enc_last` | `ctx_enc_2` / `ctx_enc_3` | 因果前文编码器 `final_norm` 后隐状态（检测话题、领域标签与 `<TURN>` 边界） | 调节模型对某类领域上下文的敏感度 |
-| `enc_ctx_inj` | `enc_ctx_3` / `enc_ctx_4` | 拼音编码器前文注入子层增量（结合上文预判词界与音节歧义） | 改善特定语境下的长词切分与音节归属 |
-| `dec_ctx_1` | `dec_ctx_1` | 解码器第 1 层前文注入子层增量（写入初步上下文语义方向） | 温和调整前文对词义的引导强度 |
-| `dec_ctx_3` | `dec_ctx_3` | 解码器第 3 层前文注入子层增量（承担最强的上下文语义定向写入） | 修正「某前文 → 某同音词」的消歧指向 |
-| `dec_ffn_last` | `dec_ffn_4` | 解码器末层宽 SwiGLU FFN 子层增量（将上游语境信号放大约 3× 并定型字分布） | 同音消歧微调、整体口语/书面倾向调节 |
-| `dec_engram` | `dec_engram` | 解码器双模态 Engram 门控残差增量（承载静态高频 2-gram 固定词块先验） | 压制顽固高频固定搭配盖过常用词的现象 |
+| 规范位点键名（`sae_patch`） | 数据包位点名（Flash / Pro） | 无前文时触发 | 模型位置与分工 | 适合调节的诉求 |
+| :--- | :--- | :---: | :--- | :--- |
+| `ctx_enc_last` | `ctx_enc_2` / `ctx_enc_3` | 否 | 因果前文编码器 `final_norm` 后隐状态（检测话题、领域标签与 `<TURN>` 边界） | 调节模型对某类领域上下文的敏感度 |
+| `enc_ctx_inj` | `enc_ctx_3` / `enc_ctx_4` | 否 | 拼音编码器前文注入子层增量（结合上文预判词界与音节歧义） | 改善特定语境下的长词切分与音节归属 |
+| `dec_ctx_1` | `dec_ctx_1` | 否 | 解码器第 1 层前文注入子层增量（写入初步上下文语义方向） | 温和调整前文对词义的引导强度 |
+| `dec_ctx_3` | `dec_ctx_3` | 否 | 解码器第 3 层前文注入子层增量（承担最强的上下文语义定向写入） | 修正「某前文 → 某同音词」的消歧指向 |
+| `dec_ffn_last` | `dec_ffn_4` | **是** | 解码器末层宽 SwiGLU FFN 子层增量（将上游语境信号放大约 3× 并定型字分布） | 同音消歧微调、整体口语/书面倾向调节 |
+| `dec_engram` | `dec_engram` | **是** | 解码器双模态 Engram 门控残差增量（承载静态高频 2-gram 固定词块先验） | 压制顽固高频固定搭配盖过常用词的现象 |
+
+::: tip 无前文单句（0-ctx）与量化复验说明
+当输入没有前文上下文（`context == ""`）时，前 4 个前文注入位点不参与前向计算，只有 `dec_engram` 和 `dec_ffn_last` 生效；此外，`sae_customize_model.py` 仅依赖 Python `torch` 和 `numpy`（内置纯 Python SafeTensors 解析，无需额外安装 `safetensors` 包）。因为 BF16 源权重与 W4/W8 量化模型在临界分差上可能存在轻微偏移，编出 `.sae_patch.safetensors` 后务必通过 `otoha-runtime infer --sae-patch` 在真实量化模型上复验一次。
+:::
 
 ### 稀疏 `JumpReLU` 补丁 vs 离线线性折叠
 
@@ -175,9 +183,9 @@ otoha-v2-flash-1217-sae/
 
 | 资产 | 适用模型与规格 | 体积 | 许可证 | 下载地址与 SHA-256 |
 | :--- | :--- | :---: | :---: | :--- |
-| **`otoha-v2-flash-1217-sae.tar.zst`** | `Otoha V2 Flash 1217`（`40.3M` · 6 位点 `12,022` 活特征 · $R^2$ `0.817–0.935`） | `12.61 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/otoha-v2-flash-1217-sae.tar.zst`<br>`91e6d588a718201e4018b520f899a3045430e5fe6da34f8ad8a4f24e1d7ee797` |
+| **`otoha-v2-flash-1217-sae.tar.zst`** | `Otoha V2 Flash 1217`（`40.3M` · 6 位点 `12,022` 活特征 · $R^2$ `0.817–0.935`） | `12.65 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/otoha-v2-flash-1217-sae.tar.zst`<br>`2b7bd81a7355225325994af2fabc8db439eaf7dc17fa92f0f645473b08f20aae` |
 | **`m261216flash-soup-best-ptbf16.pt`** | `Otoha V2 Flash 1217` BF16 源权重 | `77.4 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/m261216flash-soup-best-ptbf16.pt`<br>`d6b10f3b11652728580f3775a5cd31c355e3f149b71004206bf7de31da28d02f` |
-| **`otoha-v2-pro-1215-sae.tar.zst`** | `Otoha V2 Pro 1215`（`98.7M` · 6 位点 `21,519` 活特征 · $R^2$ `0.847–0.990`） | `43.50 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/otoha-v2-pro-1215-sae.tar.zst`<br>`e35ae716352479ccc92044ef606cacadb0dbc5d2365b451c932a081a86b` |
+| **`otoha-v2-pro-1215-sae.tar.zst`** | `Otoha V2 Pro 1215`（`98.7M` · 6 位点 `21,519` 活特征 · $R^2$ `0.847–0.990`） | `43.54 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/otoha-v2-pro-1215-sae.tar.zst`<br>`22335e81d09a76de05dd8e73a3b127af8f495e6f79309db29d6ee652aeb64a93` |
 | **`m261212pro-soup-best-ptbf16.pt`** | `Otoha V2 Pro 1215` BF16 源权重 | `189.9 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/m261212pro-soup-best-ptbf16.pt`<br>`45a612aab04e741f3b4f788d98c3c004ac6f942e20c4207bf34832093c11286d` |
 
 #### `features.jsonl` 单行 Schema
