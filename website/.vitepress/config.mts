@@ -10,6 +10,38 @@ const SITE_URL = "https://otoha.madoromi.dev";
 const GITHUB_URL = "https://github.com/sakura-madoromi/otoha-ime";
 const APP_VERSION = sitePkg.version;
 
+const developerSidebar = [
+  {
+    text: "架构与隐私",
+    items: [
+      { text: "系统架构与跨平台共享核心", link: "/spec/architecture" },
+      { text: "隐私边界与诊断采集", link: "/security/privacy-architecture" },
+      { text: "独立核验 SHA-256 与 GPG 签名", link: "/security/verification" },
+      { text: "安全策略与漏洞披露", link: "/security/policy" },
+    ],
+  },
+  {
+    text: "规范与命令行",
+    items: [
+      { text: "otohactl 命令行参考", link: "/spec/cli-reference" },
+      { text: "OMP v2.0 原生模型包规范", link: "/spec/omp-v2" },
+      { text: "OLP v1.0 独立词库包规范", link: "/spec/olp-v1" },
+      { text: "ORP v1.0 可编程规则包规范", link: "/spec/orp-v1" },
+      { text: "更新、签名与遥测协议", link: "/spec/update-protocol" },
+    ],
+  },
+  {
+    text: "构建与维护",
+    items: [
+      { text: "从源码构建与测试", link: "/spec/building-from-source" },
+      { text: "自托管更新与统计服务", link: "/spec/self-hosting-update-server" },
+      { text: "发版标准流程（Release SOP）", link: "/spec/release-sop" },
+      { text: "参与贡献与工程约定", link: "/spec/contributing" },
+      { text: "更新日志（Changelog）", link: "/changelog" },
+    ],
+  },
+];
+
 export default defineConfig({
   title: "Otoha 音羽输入法",
   description:
@@ -25,8 +57,8 @@ export default defineConfig({
 
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
-    ["meta", { name: "theme-color", content: "#F6F9F9", media: "(prefers-color-scheme: light)" }],
-    ["meta", { name: "theme-color", content: "#080E13", media: "(prefers-color-scheme: dark)" }],
+    ["meta", { name: "theme-color", content: "#f8f9fb", media: "(prefers-color-scheme: light)" }],
+    ["meta", { name: "theme-color", content: "#1c1d21", media: "(prefers-color-scheme: dark)" }],
     ["meta", { property: "og:type", content: "website" }],
     ["meta", { property: "og:site_name", content: "Otoha 音羽输入法" }],
     ["meta", { property: "og:title", content: "Otoha 音羽输入法 · 本地上下文神经整句输入法" }],
@@ -66,7 +98,7 @@ export default defineConfig({
     nav: [
       { text: "指南", link: "/guide/getting-started", activeMatch: "^/guide/" },
       { text: "下载", link: "/download", activeMatch: "^/download" },
-      { text: "模型与评测", link: "/models/benchmarks", activeMatch: "^/models/" },
+      { text: "模型与评测", link: "/models/catalog", activeMatch: "^/models/" },
       { text: "开发者", link: "/spec/architecture", activeMatch: "^/(spec|security)/" },
       {
         text: `v${APP_VERSION}`,
@@ -101,68 +133,34 @@ export default defineConfig({
           ],
         },
         {
-          text: "操作指南",
+          text: "日常使用",
           items: [
             { text: "Studio 与日常输入体验", link: "/guide/studio-and-models" },
+            { text: "用 AI Agent + SAE 定制模型", link: "/guide/sae-customization" },
             { text: "更新、公告与匿名统计", link: "/guide/updates-and-announcements" },
             { text: "常见问题与排障", link: "/guide/faq" },
           ],
         },
         {
-          text: "概念与说明",
+          text: "了解 Otoha",
           items: [
             { text: "核心概念与工作原理", link: "/guide/how-it-works" },
             { text: "平台支持与社区共建", link: "/guide/platform-support" },
-            { text: "隐私边界与诊断采集", link: "/security/privacy-architecture" },
-            { text: "独立核验 SHA-256 与 GPG 签名", link: "/security/verification" },
           ],
         },
       ],
       "/models/": [
         {
-          text: "模型、评测与定制",
+          text: "模型与评测",
           items: [
-            { text: "OtohaBench v1.5.1 实测评测", link: "/models/benchmarks" },
             { text: "模型选型与官方 .omp 卡", link: "/models/catalog" },
-            { text: "用 AI Agent + SAE 定制模型", link: "/models/sae-customization" },
+            { text: "OtohaBench v1.5.1 实测评测", link: "/models/benchmarks" },
             { text: "分层开源许可证指南", link: "/models/licensing" },
-            { text: "核心概念与工作原理", link: "/guide/how-it-works" },
           ],
         },
       ],
-      "/spec/": [
-        {
-          text: "技术参考（Reference）",
-          items: [
-            { text: "系统架构与跨平台共享核心", link: "/spec/architecture" },
-            { text: "otohactl 命令行参考", link: "/spec/cli-reference" },
-            { text: "OMP v2.0 原生模型包规范", link: "/spec/omp-v2" },
-            { text: "OLP v1.0 独立词库包规范", link: "/spec/olp-v1" },
-            { text: "ORP v1.0 可编程规则包规范", link: "/spec/orp-v1" },
-            { text: "更新、签名与遥测协议", link: "/spec/update-protocol" },
-          ],
-        },
-        {
-          text: "构建、运维与贡献（How-to）",
-          items: [
-            { text: "从源码构建与测试", link: "/spec/building-from-source" },
-            { text: "自托管更新与统计服务", link: "/spec/self-hosting-update-server" },
-            { text: "发版标准流程（Release SOP）", link: "/spec/release-sop" },
-            { text: "参与贡献与工程约定", link: "/spec/contributing" },
-            { text: "更新日志（Changelog）", link: "/changelog" },
-          ],
-        },
-      ],
-      "/security/": [
-        {
-          text: "安全与隐私",
-          items: [
-            { text: "隐私边界与诊断采集", link: "/security/privacy-architecture" },
-            { text: "独立核验 SHA-256 与 GPG 签名", link: "/security/verification" },
-            { text: "安全策略与漏洞披露", link: "/security/policy" },
-          ],
-        },
-      ],
+      "/spec/": developerSidebar,
+      "/security/": developerSidebar,
     },
 
     outline: {
@@ -261,7 +259,7 @@ export default defineConfig({
 
     footer: {
       message:
-        "代码遵循 GPL-3.0-or-later，神经网络权重与 SAE 特征包遵循 Apache-2.0 · Linux Fcitx5 专注维护 · 8-Crate 编译期零网络审计",
+        "代码遵循 GPL-3.0-or-later，神经网络权重与 SAE 特征包遵循 Apache-2.0 · 面向 Linux（Fcitx5）官方维护",
       copyright: "Otoha 音羽输入法开源项目",
     },
   },

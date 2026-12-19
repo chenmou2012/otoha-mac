@@ -9,7 +9,7 @@
 [![CI](https://github.com/sakura-madoromi/otoha-ime/actions/workflows/ci.yml/badge.svg)](https://github.com/sakura-madoromi/otoha-ime/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/sakura-madoromi/otoha-ime?sort=semver)](https://github.com/sakura-madoromi/otoha-ime/releases)
 
-[官方网站与文档](https://otoha.madoromi.dev) · [模型评测](https://otoha.madoromi.dev/models/benchmarks) · [下载中心](https://otoha.madoromi.dev/download) · [SAE 模型定制](https://otoha.madoromi.dev/models/sae-customization)
+[官方网站与文档](https://otoha.madoromi.dev) · [模型评测](https://otoha.madoromi.dev/models/benchmarks) · [下载中心](https://otoha.madoromi.dev/download) · [SAE 模型定制](https://otoha.madoromi.dev/guide/sae-customization)
 
 </div>
 

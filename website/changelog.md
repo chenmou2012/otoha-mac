@@ -68,7 +68,7 @@ Otoha V2 架构首个正式版本（Linux Fcitx5 便携包随附 `otoha-runtime`
 - **AI Agent + BatchTopK SAE 开放定制生态与稀疏 `JumpReLU` 特征补丁**：
   - 随官方权重同步发布精准对齐的 BatchTopK SAE 特征包（`Apache-2.0`，SafeTensors + `features.jsonl` + `sanity_100.jsonl`）与托管技能 [`skills/otoha-sae-customizer/SKILL.md`](https://github.com/sakura-madoromi/otoha-ime/blob/main/skills/otoha-sae-customizer/SKILL.md)；
   - `otoha-rt` 在 6 大因果位点内置可选稀疏 `JumpReLU` 特征补丁钩子（`sae_patch.safetensors`，`10–64 KiB`，单句开销 `< 0.02 ms`，未命中语境严格零扰动，按 `model_id` + `checkpoint_sha256` 单模型严格绑定）；
-  - 新增 `otohactl model patch list|import|use|disable|remove` 命令与 Otoha Studio「推理引擎」页内的每模型 SAE 补丁管理器，官网上线 [用 AI Agent + SAE 定制你的模型](/models/sae-customization)。
+  - 新增 `otohactl model patch list|import|use|disable|remove` 命令与 Otoha Studio「推理引擎」页内的每模型 SAE 补丁管理器，官网上线 [用 AI Agent + SAE 定制你的模型](/guide/sae-customization)。
 - **模块化三包标准对齐与统一「推理引擎」页**：
   - [`OMP v2.0`](/spec/omp-v2) 规范、Schema、`otoha-rt` 与 `tools/pack_omp.py` 统一收紧为强制内嵌基础词库 `lexicon.olex`（外部 [`OLP v1.0`](/spec/olp-v1) 覆盖叠加、卸载无缝回退），配套 [`ORP v1.0`](/spec/orp-v1) Rhai 沙箱规则包；
   - Otoha Studio 新增统一「推理引擎」页，一站管理 OMP 模型（支持已退役 V1 模型默认折叠）、每模型绑定的 SAE 补丁、跨模型 OLP 词库与 ORP 规则包。

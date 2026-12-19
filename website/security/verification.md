@@ -1,6 +1,6 @@
 ---
 title: 独立核验 SHA-256 与 GPG 签名
-description: 使用 Get-FileHash、sha256sum 与 gpg --verify 独立核验 Otoha 安装包、.omp 模型归档与线上更新目录的 OpenPGP 分离签名。
+description: 使用 sha256sum 与 gpg --verify 独立核验 Otoha Linux 安装包、.omp 模型归档与线上更新目录的 OpenPGP 分离签名。
 ---
 
 # 独立核验 SHA-256 与 GPG 签名

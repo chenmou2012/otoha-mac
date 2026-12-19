@@ -11,10 +11,10 @@ Otoha 官方开发、CI、预编译发版与实机回归聚焦于 **Linux（Fcit
 
 ## Linux 流畅候选框的桌面边界
 
-安装包随附纯 Rust 光栅化 UI 插件 `fcitx5-otoha-ui`（`libotohaui.so`），同时保留 `otoha-dark` / `otoha-light` 静态主题供 `classicui` 使用：
+安装包同时附带自研的 Fluent 2 流畅动效候选框与经典静态主题：
 
-- **KDE Plasma Wayland 与 X11 / XWayland**：默认自动启用完整动效（呼出上浮、焦点胶囊平滑滑动、窗口形变与 Tab 差异字微动效），可在 **Otoha Studio → 手感与隐私** 随时切回经典 UI。
-- **GNOME Wayland、Hyprland / Sway / Niri 等合成器**：因输入法弹窗协议差异，自动回退至 Fcitx5 经典无动效 UI（`classicui` / `kimpanel`），不影响正常打字与上下文整句推理。
+- **KDE Plasma Wayland 与 X11 / XWayland**：默认自动启用完整动效（呼出、焦点胶囊滑动、窗口形变与 `Tab` 差异字微动效），可在 **Otoha Studio → 手感与隐私** 随时切回经典界面。
+- **GNOME Wayland、Hyprland / Sway / Niri 等合成器**：因输入法弹窗协议差异，自动回退到 Fcitx5 经典无动效界面，不影响正常打字与上下文整句推理。
 
 ## 社区共建指引
 

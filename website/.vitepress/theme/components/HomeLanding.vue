@@ -1,19 +1,27 @@
 <script setup lang="ts">
 /**
- * Otoha V2 官方网站首页（四段克制工程排版）：
- * 1. 首屏：平实定位 + 可直接复制的 Linux 安装命令条 + 交互候选窗演示
- * 2. 核心设计：左栏原理示意 + 右栏 4 行细分隔线工程规格
- * 3. 实测数据：对比底色带上的交互 Pareto 图 + Flash / Pro 两行参数对照
- * 4. Otoha Studio：清爽顶栏切换 + 大尺寸真实界面截图
+ * Otoha V2 官方网站首页（四屏产品体验优先排版）：
+ * 1. 首屏：平实定位 + 可直接复制的 Linux 安装命令条 + 1:1 Fluent 2 实时打字演示候选窗
+ * 2. 核心特色：2×2 等高 Fluent 2 特色卡片（含 AI Agent + SAE 模型定制）
+ * 3. 真实表现：Pareto 支配前沿（斩杀线）+ Flash / Pro 选型卡 + Benchmark 局限性说明
+ * 4. Otoha Studio：随主题切换 Dark / Light 的 v0.5.0 实拍界面
  *
  * 许可证：GPL-3.0-or-later
  */
 
-import { ArrowRight, Check, Copy } from "lucide-vue-next";
-import { ref } from "vue";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Gauge,
+  ShieldCheck,
+  SlidersHorizontal,
+  TextCursorInput,
+} from "lucide-vue-next";
+import { computed, ref } from "vue";
 import { benchmarks } from "../../../data/benchmarks";
 import { releases } from "../../../data/releases";
-import ArchitectureDiagram from "./ArchitectureDiagram.vue";
+import HomeMetricsStrip from "./HomeMetricsStrip.vue";
 import ImeDemoWidget from "./ImeDemoWidget.vue";
 import ParetoChart from "./ParetoChart.vue";
 import StudioShowcase from "./StudioShowcase.vue";
@@ -33,37 +41,62 @@ async function copyInstallCmd() {
   }
 }
 
-const SPEC_ROWS = [
+const flashStats = computed(() => {
+  const tier = benchmarks.v2_tiers.find((t) => t.id === "flash") ?? benchmarks.v2_tiers[0];
+  const pkgMatch = tier?.quant_note.match(/(\d+(?:\.\d+)?)\s*MiB/);
+  const memMatch = tier?.memory_display.match(/(\d+(?:\.\d+)?)/);
+  const pkgLabel = pkgMatch ? `${Math.round(Number(pkgMatch[1]))} MiB` : "55 MiB";
+  const memLabel = memMatch ? `${Math.round(Number(memMatch[1]))} MiB` : "111 MiB";
+  return {
+    pkgLabel,
+    latencyLabel: tier?.latency_display ?? "2.75 ms",
+    memLabel,
+  };
+});
+
+const ADVANTAGE_CARDS = computed(() => [
   {
-    title: "本地上下文消歧",
-    body: "Linux Fcitx5 读取光标前文送入本地上下文编码器，同一串拼音会随语境自动切出更准确的整句，无需云端联想。",
+    id: "context",
+    icon: TextCursorInput,
+    title: "顺着前文打整句",
+    badge: "",
+    body: "读取光标前文，长难句一次直出并随语境自动纠偏；遇到「他 / 她」或轻微同音歧义，按 Tab 原地切换，不必退格重打。",
     linkLabel: "了解输入体验",
     href: "/guide/studio-and-models",
   },
   {
-    title: "纯 Rust 原生 SIMD 引擎",
-    body: "手写 AVX-512 VNNI / AVX2 / NEON 推理内核，零 ONNX Runtime 依赖。默认 Flash 1217（W4Dec+I8）模型包 55.0 MiB，峰值内存 110.6 MiB。",
-    linkLabel: "阅读 OMP v2.0 规范",
-    href: "/spec/omp-v2",
+    id: "speed",
+    icon: Gauge,
+    title: "普通 CPU 毫秒响应",
+    badge: "",
+    body: `原生 SIMD 本地推理，无需显卡或重型运行时；默认模型 ${flashStats.value.pkgLabel}、尾键 ${flashStats.value.latencyLabel}、常驻约 ${flashStats.value.memLabel}。`,
+    linkLabel: "查看模型选型",
+    href: "/models/catalog",
   },
   {
-    title: "8-Crate 零网络边界",
-    body: "核心推理、会话状态机、候选框渲染、习惯库、CLI 与 Studio 全部经 CI 编译期审计零网络依赖；可选更新仅隔离在独立库 otoha-updater，须显式授权。",
-    linkLabel: "查看隔离机制",
+    id: "sae",
+    icon: SlidersHorizontal,
+    title: "用 AI Agent + SAE 定制模型",
+    badge: "高阶定制",
+    body: "随两款官方模型公开对齐的 BatchTopK SAE 特征包。将 5–20 条个人同音痛点交给 Coding Agent，纯 CPU 分钟级编译几十 KB 稀疏补丁并在 Studio 热挂载；端侧开销 < 0.02 ms，未命中语境零扰动。",
+    linkLabel: "阅读 SAE 定制指南",
+    href: "/guide/sae-customization",
+  },
+  {
+    id: "privacy",
+    icon: ShieldCheck,
+    title: "打字引擎编译期断网",
+    badge: "",
+    body: "核心推理、候选框渲染、习惯库与控制面板均经 CI 审计零网络依赖，可选更新独立隔离；支持按需挂载 OLP 词库与 ORP 离线工具箱。",
+    linkLabel: "查看隐私边界",
     href: "/security/privacy-architecture",
   },
-  {
-    title: "三包生态与 SAE 模型定制",
-    body: "OMP v2.0 模型内置基础词库，按需叠加 OLP 词库与 ORP 规则包，并支持挂载按模型绑定的稀疏 JumpReLU SAE 特征补丁。",
-    linkLabel: "用 AI Agent + SAE 定制模型",
-    href: "/models/sae-customization",
-  },
-];
+]);
 </script>
 
 <template>
   <div class="otoha-home">
-    <!-- 1. 首屏：直接说产品是什么、给安装命令、右边放真家伙 -->
+    <!-- 1. 首屏：简洁定位 + 安装命令 + 精简交互候选窗 -->
     <section class="home-hero">
       <div class="home-wrap hero-grid">
         <div class="hero-copy">
@@ -81,10 +114,9 @@ const SPEC_ROWS = [
           <h1 class="hero-title">本地上下文中文输入法</h1>
 
           <p class="hero-lead">
-            在本地 CPU 上用纯 Rust 原生 SIMD 运行中文整句模型，纯 AVX2 处理器尾键响应 2.75 ms，8 个核心与客户端 crate 编译期零网络依赖。面向 Linux（Fcitx5）官方维护，macOS 由社区推进。
+            根据光标前文在本地 CPU 实时切出整句，不联网、无需显卡，默认面向 Linux（Fcitx5）官方维护。
           </p>
 
-          <!-- 开发者直觉主动作：一行可直接复制的 Linux 安装命令 -->
           <div class="hero-cmd-block">
             <div class="hero-cmd-bar">
               <code class="hero-cmd-code otoha-num">
@@ -94,120 +126,101 @@ const SPEC_ROWS = [
               <button
                 type="button"
                 class="hero-copy-btn"
+                :class="{ 'is-copied': copied }"
                 :aria-label="copied ? '已复制安装命令' : '复制 Linux 安装命令'"
                 @click="copyInstallCmd"
               >
-                <Check v-if="copied" :size="14" :stroke-width="2.2" />
-                <Copy v-else :size="14" :stroke-width="2" />
+                <Check v-if="copied" :size="14" :stroke-width="1.9" />
+                <Copy v-else :size="14" :stroke-width="1.7" />
                 <span>{{ copied ? "已复制" : "复制" }}</span>
               </button>
             </div>
             <p class="hero-cmd-hint">
-              适用于主流 x86_64 发行版；不可变系统可追加 <code>--no-sudo</code>，纯离线可追加 <code>--offline</code>。
+              适用于主流 x86_64 发行版；支持 <code>--no-sudo</code> 与 <code>--offline</code>。
             </p>
           </div>
 
           <div class="hero-links">
-            <a href="/download" class="hero-link is-strong">
+            <a href="/download" class="hero-btn-secondary">
               <span>下载中心与离线校验</span>
-              <ArrowRight :size="14" :stroke-width="2" />
+              <ArrowRight :size="14" :stroke-width="1.7" />
             </a>
             <a href="/guide/platform-support" class="hero-link">
               <span>平台支持与社区共建</span>
-              <ArrowRight :size="14" :stroke-width="2" />
+              <ArrowRight :size="14" :stroke-width="1.7" />
             </a>
           </div>
         </div>
 
         <div class="hero-visual">
-          <ImeDemoWidget />
+          <ImeDemoWidget compact />
         </div>
       </div>
     </section>
 
-    <!-- 2. 核心设计：无 2×2 卡片，左原理示意 + 右四行细线规格 -->
+    <!-- 2. 核心特色：2×2 等高 Fluent 2 卡片（含 AI Agent + SAE 模型定制） -->
     <section class="home-section has-rule">
-      <div class="home-wrap design-grid">
-        <div class="design-left">
-          <h2 class="section-title">从切分到推理，全部留在本地</h2>
+      <div class="home-wrap">
+        <div class="section-head">
+          <h2 class="section-title">为日常长句输入而设计</h2>
           <p class="section-lead">
-            前端只负责按键与绘制，会话状态机、神经推理与习惯库运行在编译期零网络域内，可选联网更新仅隔离在独立模块中。
+            把复杂工程留在幕后，把连贯、跟手且可定制的本地打字体验交给日常桌面。
           </p>
-          <div class="design-schematic">
-            <ArchitectureDiagram />
-          </div>
         </div>
 
-        <div class="spec-list">
-          <article v-for="item in SPEC_ROWS" :key="item.title" class="spec-row">
-            <h3 class="spec-title">{{ item.title }}</h3>
-            <p class="spec-body">{{ item.body }}</p>
-            <a :href="item.href" class="spec-link">
-              <span>{{ item.linkLabel }}</span>
-              <ArrowRight :size="13" :stroke-width="2" />
+        <div class="adv-grid">
+          <article
+            v-for="card in ADVANTAGE_CARDS"
+            :key="card.id"
+            class="adv-card"
+            :class="{ 'is-featured': Boolean(card.badge) }"
+          >
+            <div class="adv-card-head">
+              <component :is="card.icon" :size="20" :stroke-width="1.7" class="adv-icon" aria-hidden="true" />
+              <span v-if="card.badge" class="otoha-status-badge is-accent">{{ card.badge }}</span>
+            </div>
+            <h3 class="adv-title">{{ card.title }}</h3>
+            <p class="adv-body">{{ card.body }}</p>
+            <a :href="card.href" class="adv-link">
+              <span>{{ card.linkLabel }}</span>
+              <ArrowRight :size="13" :stroke-width="1.7" />
             </a>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- 3. 实测数据：整幅对比底色带 + 原生 SVG Pareto 图 + 两行档位对照 -->
+    <!-- 3. 真实表现：Pareto 支配前沿（斩杀线） + Flash / Pro 选型卡 + Benchmark 局限性说明 -->
     <section class="home-section is-band">
       <div class="home-wrap">
         <div class="section-head-split">
           <div>
-            <h2 class="section-title">单核速度、内存与整句准确率实测</h2>
+            <h2 class="section-title">在普通 CPU 上的真实表现</h2>
             <p class="section-lead">
-              OtohaBench v1.5.1（2,938 句 · AMD Ryzen 5 3500X 纯 AVX2）离线冷启动同口径对比，关闭云端联想、个人词频学习与模糊音。
+              {{ benchmarks.hardware }} 离线冷启动实测，关闭云端联想、个人词频学习与模糊音。
             </p>
           </div>
           <a href="/models/benchmarks" class="section-action-link">
-            <span>查看完整数据表与口径</span>
-            <ArrowRight :size="14" :stroke-width="2" />
+            <span>查看完整 {{ benchmarks.suite }} 明细表与口径</span>
+            <ArrowRight :size="14" :stroke-width="1.7" />
           </a>
         </div>
 
         <ParetoChart />
 
-        <!-- 紧凑两行档位参数表，替代臃肿的大卡片 -->
-        <div class="tiers-table-wrap">
-          <div
-            v-for="tier in benchmarks.v2_tiers"
-            :key="tier.id"
-            class="tier-spec-row"
-          >
-            <div class="tier-spec-name">
-              <strong>{{ tier.name }}</strong>
-              <span class="tier-spec-meta otoha-num">
-                {{ tier.params }} · {{ tier.quant_note }}
-              </span>
-            </div>
-            <div class="tier-spec-nums otoha-num">
-              <div>
-                <span class="tier-spec-k">综合 P@1</span>
-                <span class="tier-spec-v">{{ tier.accuracy_display }}</span>
-              </div>
-              <div>
-                <span class="tier-spec-k">尾键 P50</span>
-                <span class="tier-spec-v">{{ tier.latency_display }}</span>
-              </div>
-              <div>
-                <span class="tier-spec-k">常驻内存</span>
-                <span class="tier-spec-v">{{ tier.memory_display }}</span>
-              </div>
-            </div>
-          </div>
+        <div class="home-metrics-below">
+          <HomeMetricsStrip />
         </div>
       </div>
     </section>
 
-    <!-- 4. Otoha Studio：清爽大尺寸真实软件画面 -->
+    <!-- 4. Otoha Studio：随深浅主题切换实拍截图 -->
     <section class="home-section home-close">
       <div class="home-wrap">
         <div class="section-head">
-          <h2 class="section-title">Otoha Studio</h2>
+          <h2 class="section-title">按需打开，关窗即释放内存</h2>
           <p class="section-lead">
-            按需启动的本地设置界面，关闭窗口即退出释放内存；用于热切换模型、管理 SAE 特征补丁、配置双拼与扩展包。
+            可视化切换模型、双拼键位、候选框外观与隐私模式，无需手改配置文件或重启输入法。
           </p>
         </div>
 
@@ -234,13 +247,13 @@ const SPEC_ROWS = [
 }
 
 .home-section.has-rule {
-  border-top: 1px solid var(--vp-c-divider);
+  border-top: 1px solid var(--otoha-border-subtle);
 }
 
 .home-section.is-band {
   background-color: var(--otoha-band);
-  border-top: 1px solid var(--vp-c-divider);
-  border-bottom: 1px solid var(--vp-c-divider);
+  border-top: 1px solid var(--otoha-border-subtle);
+  border-bottom: 1px solid var(--otoha-border-subtle);
 }
 
 .home-section.home-close {
@@ -251,6 +264,8 @@ const SPEC_ROWS = [
 /* 1. 首屏 */
 .home-hero {
   padding: 48px 0 64px;
+  background-image: var(--otoha-mica-sheen);
+  background-repeat: no-repeat;
 }
 
 @media (min-width: 961px) {
@@ -264,8 +279,8 @@ const SPEC_ROWS = [
 
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  gap: 48px;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.08fr);
+  gap: 40px;
   align-items: center;
 }
 
@@ -288,6 +303,22 @@ const SPEC_ROWS = [
 .hero-visual {
   min-width: 0;
   max-width: 100%;
+  animation: otoha-entrance-rise 220ms var(--otoha-ease-fluent) both;
+}
+
+.hero-visual {
+  animation-delay: 45ms;
+}
+
+@keyframes otoha-entrance-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .hero-id-row {
@@ -298,7 +329,7 @@ const SPEC_ROWS = [
 }
 
 .hero-logo {
-  border-radius: 7px;
+  border-radius: var(--otoha-radius-sm);
   display: block;
 }
 
@@ -322,7 +353,7 @@ const SPEC_ROWS = [
   font-size: 16px;
   line-height: 1.72;
   color: var(--vp-c-text-2);
-  max-width: 48ch;
+  max-width: 44ch;
 }
 
 .hero-cmd-block {
@@ -339,29 +370,60 @@ const SPEC_ROWS = [
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 10px 10px 14px;
-  border-radius: 8px;
+  padding: 7px 7px 7px 14px;
+  border-radius: var(--otoha-radius-md);
   border: 1px solid var(--otoha-border-strong);
-  background-color: var(--otoha-surface);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  background-color: var(--otoha-surface-subtle);
   min-width: 0;
   max-width: 100%;
+  transition:
+    border-color 160ms var(--otoha-ease-fluent),
+    box-shadow 160ms var(--otoha-ease-fluent);
+}
+
+.hero-cmd-bar:focus-within {
+  border-color: var(--otoha-accent);
+  box-shadow: inset 0 -1px 0 var(--otoha-accent);
 }
 
 .hero-cmd-code {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   flex: 1 1 auto;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--vp-c-text-1);
   overflow-x: auto;
   white-space: nowrap;
   min-width: 0;
+  scrollbar-width: thin;
+}
+
+@media (max-width: 560px) {
+  .hero-cmd-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .hero-cmd-code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    align-items: flex-start;
+    font-size: 11.5px;
+    overflow-x: visible;
+  }
+
+  .hero-copy-btn {
+    align-self: flex-end;
+  }
 }
 
 .hero-cmd-prompt {
-  color: var(--otoha-accent);
+  color: var(--otoha-accent-text);
   user-select: none;
   font-weight: 700;
 }
@@ -369,29 +431,48 @@ const SPEC_ROWS = [
 .hero-copy-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  padding: 6px 11px;
-  border-radius: 6px;
-  border: none;
-  background-color: var(--otoha-accent);
+  padding: 6px 12px;
+  border-radius: var(--otoha-radius-sm);
+  border: 1px solid transparent;
+  background-color: var(--otoha-accent-btn);
   color: var(--otoha-on-accent);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.14);
   transition:
-    background-color 150ms var(--otoha-ease),
-    transform 150ms var(--otoha-ease);
+    background-color 150ms var(--otoha-ease-fluent),
+    border-color 150ms var(--otoha-ease-fluent),
+    color 150ms var(--otoha-ease-fluent),
+    box-shadow 150ms var(--otoha-ease-fluent),
+    transform 120ms var(--otoha-ease-fluent);
 }
 
 .hero-copy-btn:hover {
-  background-color: var(--otoha-accent-hover);
-  transform: translateY(-1px);
+  background-color: var(--otoha-accent-btn-hover);
 }
 
 .hero-copy-btn:active {
-  transform: translateY(0);
+  transform: scale(0.975);
+}
+
+.hero-copy-btn.is-copied {
+  background-color: var(--otoha-surface-elevated);
+  border-color: var(--otoha-border);
+  border-top-color: var(--otoha-border-elevation-top);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  color: var(--vp-c-text-1);
+  box-shadow: var(--otoha-shadow-card);
+}
+
+.hero-copy-btn.is-copied :deep(svg) {
+  color: var(--otoha-signal);
 }
 
 .hero-cmd-hint {
@@ -410,30 +491,86 @@ const SPEC_ROWS = [
 .hero-links {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
+}
+
+.hero-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--otoha-radius-sm);
+  border: 1px solid var(--otoha-border);
+  border-top-color: var(--otoha-border-elevation-top);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  background-color: var(--otoha-surface);
+  color: var(--vp-c-text-1);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: var(--otoha-shadow-card);
+  transition:
+    background-color 150ms var(--otoha-ease-fluent),
+    border-color 150ms var(--otoha-ease-fluent),
+    box-shadow 180ms var(--otoha-ease-fluent),
+    transform 120ms var(--otoha-ease-fluent);
+}
+
+.hero-btn-secondary:hover {
+  background-color: var(--otoha-surface-elevated);
+  border-color: var(--otoha-border-strong);
+  box-shadow: var(--otoha-shadow-card-hover);
+  color: var(--vp-c-text-1);
+}
+
+.hero-btn-secondary:active {
+  transform: scale(0.98);
+}
+
+.hero-btn-secondary :deep(svg) {
+  color: var(--vp-c-text-2);
+  transition: transform 150ms var(--otoha-ease-fluent), color 150ms ease;
+}
+
+.hero-btn-secondary:hover :deep(svg) {
+  color: var(--otoha-accent-text);
+  transform: translateX(2px);
 }
 
 .hero-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 14px;
+  padding: 6px 8px;
+  border-radius: var(--otoha-radius-sm);
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--vp-c-text-2);
   text-decoration: none;
-  transition: color 150ms var(--otoha-ease);
-}
-
-.hero-link.is-strong {
-  color: var(--otoha-accent);
-  font-weight: 600;
+  transition:
+    background-color 140ms var(--otoha-ease-fluent),
+    color 140ms var(--otoha-ease-fluent),
+    transform 120ms var(--otoha-ease-fluent);
 }
 
 .hero-link:hover {
-  color: var(--otoha-accent);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  background-color: var(--otoha-nav-hover);
+  color: var(--vp-c-text-1);
+}
+
+.hero-link:active {
+  background-color: var(--otoha-nav-active);
+  transform: scale(0.975);
+}
+
+.hero-link :deep(svg) {
+  transition: transform 150ms var(--otoha-ease-fluent);
+}
+
+.hero-link:hover :deep(svg) {
+  transform: translateX(2px);
 }
 
 /* 通用标题 */
@@ -453,7 +590,7 @@ const SPEC_ROWS = [
 .section-title {
   margin: 0 0 10px;
   font-size: clamp(1.5rem, 2.5vw, 2rem);
-  font-weight: 680;
+  font-weight: 650;
   letter-spacing: -0.028em;
   line-height: 1.22;
   color: var(--vp-c-text-1);
@@ -471,159 +608,151 @@ const SPEC_ROWS = [
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: var(--otoha-accent);
+  color: var(--otoha-accent-text);
   text-decoration: none;
   white-space: nowrap;
+  transition: color 150ms var(--otoha-ease-fluent);
+}
+
+@media (max-width: 520px) {
+  .section-action-link {
+    white-space: normal;
+  }
 }
 
 .section-action-link:hover {
-  color: var(--otoha-accent-hover);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-/* 2. 核心设计双栏 */
-.design-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 52px;
-  align-items: start;
+.section-action-link :deep(svg) {
+  flex-shrink: 0;
+  transition: transform 150ms var(--otoha-ease-fluent);
 }
 
-@media (max-width: 960px) {
-  .design-grid {
+.section-action-link:hover :deep(svg) {
+  transform: translateX(2px);
+}
+
+.home-metrics-below {
+  margin-top: 20px;
+}
+
+/* 2. 2×2 等高特色卡片 */
+.adv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 760px) {
+  .adv-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 36px;
   }
 }
 
-.design-left,
-.spec-list {
+.adv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px 20px;
+  border-radius: var(--otoha-radius-md);
+  border: 1px solid var(--otoha-border);
+  border-top-color: var(--otoha-border-elevation-top);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  background-color: var(--otoha-surface);
+  box-shadow: var(--otoha-shadow-card);
   min-width: 0;
+  transition:
+    border-color 160ms var(--otoha-ease-fluent),
+    box-shadow 180ms var(--otoha-ease-fluent);
 }
 
-.design-left {
+.adv-card:hover {
+  border-color: var(--otoha-border-strong);
+  box-shadow: var(--otoha-shadow-card-hover);
+}
+
+.adv-card.is-featured {
+  border-color: var(--otoha-accent-border);
+}
+
+.adv-card-head {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
 }
 
-.design-schematic {
-  margin-top: 12px;
+.adv-icon {
+  color: var(--otoha-accent-text);
+  flex-shrink: 0;
 }
 
-.spec-list {
-  border-top: 1px solid var(--otoha-border-strong);
-}
-
-.spec-row {
-  padding: 20px 0;
-  border-bottom: 1px solid var(--vp-c-divider);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.spec-title {
+.adv-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 16.5px;
   font-weight: 650;
   letter-spacing: -0.015em;
   color: var(--vp-c-text-1);
 }
 
-.spec-body {
+.adv-body {
   margin: 0;
   font-size: 14px;
   line-height: 1.68;
   color: var(--vp-c-text-2);
+  flex: 1 1 auto;
 }
 
-.spec-link {
+.adv-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-top: 2px;
+  margin-top: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--otoha-accent);
+  color: var(--otoha-accent-text);
   text-decoration: none;
   align-self: flex-start;
+  transition: color 140ms var(--otoha-ease-fluent);
 }
 
-.spec-link:hover {
+.adv-link:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
-/* 3. Flash vs Pro 两行紧凑规格表 */
-.tiers-table-wrap {
-  margin-top: 24px;
-  border-top: 1px solid var(--otoha-border-strong);
-  border-bottom: 1px solid var(--otoha-border-strong);
+.adv-link :deep(svg) {
+  transition: transform 150ms var(--otoha-ease-fluent);
 }
 
-.tier-spec-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: 20px;
-  align-items: center;
-  padding: 16px 0;
-  border-top: 1px solid var(--vp-c-divider);
+.adv-link:hover :deep(svg) {
+  transform: translateX(2px);
 }
 
-.tier-spec-row:first-child {
-  border-top: none;
-}
-
-@media (max-width: 820px) {
-  .tier-spec-row {
-    grid-template-columns: 1fr;
-    gap: 12px;
+@media (prefers-reduced-motion: reduce) {
+  .hero-copy,
+  .hero-visual {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
-}
 
-.tier-spec-name {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tier-spec-name strong {
-  font-size: 15.5px;
-  font-weight: 650;
-  color: var(--vp-c-text-1);
-}
-
-.tier-spec-meta {
-  font-size: 12.5px;
-  color: var(--vp-c-text-3);
-}
-
-.tier-spec-nums {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 520px) {
-  .tier-spec-nums {
-    grid-template-columns: 1fr;
-    gap: 8px;
+  .hero-copy-btn,
+  .hero-btn-secondary,
+  .hero-btn-secondary :deep(svg),
+  .hero-link,
+  .hero-link :deep(svg),
+  .section-action-link,
+  .section-action-link :deep(svg),
+  .adv-card,
+  .adv-link,
+  .adv-link :deep(svg) {
+    transition: none;
   }
-}
-
-.tier-spec-k {
-  display: block;
-  font-size: 11.5px;
-  color: var(--vp-c-text-3);
-}
-
-.tier-spec-v {
-  font-size: 14.5px;
-  font-weight: 650;
-  color: var(--vp-c-text-1);
 }
 </style>

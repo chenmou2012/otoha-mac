@@ -1,40 +1,39 @@
 ---
 title: 更新、公告与匿名统计
-description: 说明 Otoha 客户端的首次联网授权、离线签名更新目录校验、官方公告过滤以及 6 字段零 IP 匿名活跃统计边界。
+description: 说明 Otoha 的首次联网授权、离线签名更新目录校验、官方公告以及可选的 6 字段零 IP 匿名活跃统计。
 ---
 
 # 更新、公告与匿名统计
 
-Otoha 遵循**默认离线、先授权后联网**原则。全部 6 个核心与客户端 crate（`otoha-rt`、`otoha-session`、`otoha-storage`、`otoha-protocol`、`otoha-ctl`、`otoha-studio`）保持编译期零网络依赖；只有隔离在独立库 `otoha-updater` 中的更新模块在获得用户显式同意后，才会按需访问更新目录。
+Otoha 默认完全离线，只有你明确勾选同意后才会联网检查更新。负责打字推理、候选框渲染、习惯学习和控制面板的全部 8 个核心模块在编译期严禁引入网络库；所有联网动作都隔离在独立的更新模块里（具体审计方法见 [隐私边界与诊断采集](/security/privacy-architecture)）。
 
 ## 1. 首次显式授权
 
-首次打开 Otoha Studio 时会弹出授权说明，由用户明确勾选两项互相独立的开关：
+首次打开 Otoha Studio 时会弹出授权说明，提供两项彼此独立的开关：
 
-1. **联网检查更新与官方公告**：仅允许守护进程内置的 `otoha-updater` 定期拉取离线签名的 `catalog` 目录，用于发现新版本程序、`.omp` 模型、`.olp` 词库、`.orp` 规则包与官方公告。
-2. **匿名活跃统计（默认关闭）**：仅当手动开启后，每 UTC 自然日至多上报 1 次固定 6 字段匿名心跳。
+1. **联网检查更新与官方公告**：允许后台按需拉取经官方签名的更新目录，用来发现新版程序、模型、扩展词库、规则包和重要公告。
+2. **匿名活跃统计（默认关闭）**：手动打开后，每天最多上报 1 次固定 6 个字段的匿名版本心跳。
 
-两项开关随时可在 **Otoha Studio → 更新与公告** 或通过 `otohactl update` 调整或彻底关闭。
+两项开关随时可以在 **Otoha Studio → 更新与公告** 或通过 `otohactl update` 调整或彻底关掉。
 
-## 2. 离线签名目录与资产校验
+## 2. 签名目录与文件校验
 
-`otoha-updater` 从 `https://api.otoha.madoromi.dev/v1/catalog` 获取的是附带 OpenPGP 分离签名的 JSON 信封：
+更新模块从 `https://api.otoha.madoromi.dev/v1/catalog` 拉取带 OpenPGP 签名的更新目录，并依次做三道检查：
 
-1. 用编译内置在二进制中的官方主公钥离线验证签名，确认内容未被中间节点篡改；
-2. 校验单调递增的 `catalog_seq` 防止降级重放攻击；
-3. 下载安装包或 `.omp` / `.olp` / `.orp` 归档后，按目录声明的 SHA-256 逐字节校验，任意一项不匹配立刻丢弃。
+1. 用内置在程序里的官方主公钥离线验证签名，确认目录未被篡改；
+2. 核对目录序号单调递增，防止被中间节点替换成旧版本目录；
+3. 下载程序包、模型或扩展包后逐字节校验 SHA-256，任意一项不匹配立刻丢弃。
 
-如果你想用本机 `gpg` 手动独立复核，见 [独立核验 SHA-256 与 GPG 签名](/security/verification)。
+如果你想用本机 `gpg` 手动复核签名，参考 [独立核验 SHA-256 与 GPG 签名](/security/verification)。
 
-## 3. 官方公告与定时检测
+## 3. 定时检测与官方公告
 
-- 守护进程内置后台轮询任务每 6 小时自动携带 `If-None-Match` 检查一次目录，也可随时在 Studio 内或终端执行 `otohactl update run` 立即刷新。
-- 官方公告按操作系统、版本区间与生效时间过滤；关闭后的普通公告会记录在本地 `dismissed_announcement_ids` 中，不会反复弹出。
-- 协议保留可选 `feature_flags` 字段用于兼容旧版客户端应急降级（例如早期版本针对短词的临时兼容开关已在 `otoha-20261205h` 起全面退役，目录置为 `false` 供旧版自动关闭）。
+- 开启更新后，后台服务每 6 小时自动检查一次目录是否有变化，你也可以随时在 Studio 里点刷新或运行 `otohactl update run`。
+- 官方公告会按你的系统和版本过滤，手动关闭后的普通公告不会反复弹出。
 
-## 4. 匿名活跃统计边界
+## 4. 匿名活跃统计只包含什么
 
-开启匿名活跃统计后，服务端只接受以下 6 个固定字段，请求中包含任何多余字段直接返回 `400`：
+手动开启匿名活跃统计后，服务端只接收下面这 6 个固定字段，多传任何字段都会直接拒收：
 
 <details>
 <summary>展开查看固定 6 项上报字段</summary>
@@ -45,9 +44,9 @@ Otoha 遵循**默认离线、先授权后联网**原则。全部 6 个核心与�
 | `os` | `linux` / `windows` / `macos` | 操作系统 |
 | `arch` | `x86_64` | CPU 架构 |
 | `app_version` | `0.5.0` | 当前 Otoha 版本 |
-| `model_id` | `otoha-v2-flash-1217-w4dec-i8` | 当前启用的 `.omp` 模型标识 |
+| `model_id` | `otoha-v2-flash-1217-w4dec-i8` | 当前启用的模型标识 |
 | `channel` | `stable` | 更新通道 |
 
 </details>
 
-服务端源码完全开源于 [`services/update-server/`](https://github.com/sakura-madoromi/otoha-ime/tree/main/services/update-server)，不读取也不存储客户端 IP、User-Agent 或任何输入数据。完整接口定义见 [更新、签名与遥测协议](/spec/update-protocol)。
+更新服务端完全开源于 [`services/update-server/`](https://github.com/sakura-madoromi/otoha-ime/tree/main/services/update-server)，不记录客户端 IP、浏览器标识或任何输入内容。完整协议定义见 [更新、签名与遥测协议](/spec/update-protocol)。

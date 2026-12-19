@@ -11,11 +11,13 @@
  */
 
 import { useData } from "vitepress";
-import { computed, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   benchmarks,
   type BenchmarkSystemEntry,
 } from "../../../data/benchmarks";
+
+const { isDark } = useData();
 
 type ChartViewId = "real_ctx" | "composite" | "memory" | "ctx_disambig";
 
@@ -140,11 +142,52 @@ const PLOT = { left: 62, right: 1008, top: 44, bottom: 528 };
 const PLOT_W = PLOT.right - PLOT.left;
 const PLOT_H = PLOT.bottom - PLOT.top;
 
-const { isDark } = useData();
 const activeViewId = ref<ChartViewId>("real_ctx");
 const hoveredId = ref<string | null>(null);
 const pinnedId = ref<string | null>(null);
 const hoveredFamily = ref<string | null>(null);
+
+const tabsTrackRef = ref<HTMLElement | null>(null);
+const tabRefs = ref<Partial<Record<ChartViewId, HTMLButtonElement>>>({});
+const indicatorReady = ref(false);
+const indicatorStyle = ref<Record<string, string>>({});
+let tabsObserver: ResizeObserver | null = null;
+
+function setTabRef(id: ChartViewId, el: unknown) {
+  if (el instanceof HTMLButtonElement) {
+    tabRefs.value[id] = el;
+  }
+}
+
+function updateTabIndicator() {
+  const activeEl = tabRefs.value[activeViewId.value];
+  const trackEl = tabsTrackRef.value;
+  if (!activeEl || !trackEl) return;
+  indicatorStyle.value = {
+    width: `${activeEl.offsetWidth}px`,
+    height: `${activeEl.offsetHeight}px`,
+    transform: `translate3d(${activeEl.offsetLeft}px, ${activeEl.offsetTop}px, 0)`,
+  };
+  indicatorReady.value = true;
+}
+
+onMounted(() => {
+  nextTick(() => {
+    updateTabIndicator();
+    if (typeof ResizeObserver !== "undefined" && tabsTrackRef.value) {
+      tabsObserver = new ResizeObserver(() => updateTabIndicator());
+      tabsObserver.observe(tabsTrackRef.value);
+    }
+    if (typeof document !== "undefined" && "fonts" in document) {
+      document.fonts.ready.then(() => updateTabIndicator()).catch(() => {});
+    }
+  });
+});
+
+onBeforeUnmount(() => {
+  tabsObserver?.disconnect();
+  tabsObserver = null;
+});
 
 const activeView = computed<ViewSpec>(
   () => VIEWS.find((v) => v.id === activeViewId.value) ?? VIEWS[0],
@@ -156,62 +199,32 @@ const systemMap = computed<Map<string, BenchmarkSystemEntry>>(() => {
   return m;
 });
 
-/** 深浅双主题出版级配色（浅色 1:1 复刻 R5 3500X PNG 色值，深色提亮保持高对比） */
-const palette = computed(() => {
-  if (isDark.value) {
-    return {
-      pro_1t: "#3B82F6",
-      v2_1t: "#60A5FA",
-      v2_4t: "#38BDF8",
-      msime: "#BC9DD4",
-      zhiyi: "#E295B4",
-      rime: "#79BDC5",
-      tb_rerank: "#A9BE85",
-      tb_b5: "#7EC4A7",
-      domTop: "#2563EB",
-      domTopOp: 0.2,
-      domBot: "#0EA5E9",
-      domBotOp: 0.04,
-      domStroke: "#60A5FA",
-      gridMajor: "#1E2D38",
-      gridMinor: "#15222C",
-      axis: "#334A5C",
-      tick: "#8BA0B0",
-      axisTitle: "#B5C5D2",
-      halo: "#0E161D",
-      markerStroke: "#0E161D",
-      frame144: "#2DD4BF",
-      frame60: "#FBBF24",
-    };
-  }
-  return {
-    pro_1t: "#1D4ED8",
-    v2_1t: "#2563EB",
-    v2_4t: "#0EA5E9",
-    msime: "#9F81B2",
-    zhiyi: "#C87D9B",
-    rime: "#6E9CA3",
-    tb_rerank: "#8FA66E",
-    tb_b5: "#5FA287",
-    domTop: "#D7E6FE",
-    domTopOp: 0.72,
-    domBot: "#EFF5FF",
-    domBotOp: 0.44,
-    domStroke: "#7AA0E6",
-    gridMajor: "#E6ECF3",
-    gridMinor: "#F1F5F9",
-    axis: "#CBD5E1",
-    tick: "#64748B",
-    axisTitle: "#334155",
-    halo: "#FFFFFF",
-    markerStroke: "#FFFFFF",
-    frame144: "#0D9488",
-    frame60: "#D97706",
-  };
-});
+/** 深浅双主题出版级配色：全部绑定至 CSS 变量，切换主题无延迟且无遗留旧色 */
+const palette = {
+  pro_1t: "var(--series-pro-1t)",
+  v2_1t: "var(--series-v2-1t)",
+  v2_4t: "var(--series-v2-4t)",
+  msime: "var(--series-msime)",
+  zhiyi: "var(--series-zhiyi)",
+  rime: "var(--series-rime)",
+  tb_rerank: "var(--series-tb-rerank)",
+  tb_b5: "var(--series-tb-b5)",
+  domTop: "var(--dom-top)",
+  domBot: "var(--dom-bot)",
+  domStroke: "var(--dom-stroke)",
+  gridMajor: "var(--otoha-border)",
+  gridMinor: "var(--otoha-border-subtle)",
+  axis: "var(--otoha-border-strong)",
+  tick: "var(--vp-c-text-3)",
+  axisTitle: "var(--vp-c-text-2)",
+  halo: "var(--otoha-surface-subtle)",
+  markerStroke: "var(--otoha-surface-subtle)",
+  frame144: "var(--otoha-accent-text)",
+  frame60: "var(--otoha-warning)",
+};
 
 function colorForSystem(id: string): string {
-  const p = palette.value;
+  const p = palette;
   if (id.startsWith("otoha-v2-pro") && id.includes("-1t-")) return p.pro_1t;
   if (id.startsWith("otoha-v2-") && id.includes("-1t-")) return p.v2_1t;
   if (id.startsWith("otoha-v2-")) return p.v2_4t;
@@ -432,7 +445,7 @@ function buildPath(ids: string[]): string {
 }
 
 const trajectories = computed<TrajectoryLine[]>(() => {
-  const p = palette.value;
+  const p = palette;
   const v = activeView.value.id;
   const { oneT, multiT } = otohaFrontierIds(v);
 
@@ -766,6 +779,7 @@ function switchView(id: ChartViewId) {
   activeViewId.value = id;
   hoveredId.value = null;
   pinnedId.value = null;
+  nextTick(() => updateTabIndicator());
 }
 
 function isMajorX(t: number): boolean {
@@ -774,7 +788,7 @@ function isMajorX(t: number): boolean {
 
 const frameRefLines = computed(() => {
   if (activeView.value.id === "memory") return [];
-  const p = palette.value;
+  const p = palette;
   return [
     {
       id: "144hz",
@@ -797,7 +811,7 @@ const frameRefLines = computed(() => {
 </script>
 
 <template>
-  <div class="pub-pareto">
+  <div class="pub-pareto" :class="{ 'is-dark': isDark }">
     <!-- 顶部出版级标题行 + 硬件标签 + 赛道切换 -->
     <div class="pub-header">
       <div class="pub-header-text">
@@ -809,10 +823,23 @@ const frameRefLines = computed(() => {
         <p class="pub-subtitle">{{ activeView.subtitle }}</p>
       </div>
 
-      <div class="pub-tabs" role="tablist" aria-label="切换评测维度">
+      <div
+        ref="tabsTrackRef"
+        class="pub-tabs"
+        :class="{ 'has-indicator': indicatorReady }"
+        role="tablist"
+        aria-label="切换评测维度"
+      >
+        <span
+          v-show="indicatorReady"
+          class="pub-tab-indicator"
+          :style="indicatorStyle"
+          aria-hidden="true"
+        />
         <button
           v-for="vw in VIEWS"
           :key="vw.id"
+          :ref="(el) => setTabRef(vw.id, el)"
           type="button"
           role="tab"
           :aria-selected="activeViewId === vw.id"
@@ -836,27 +863,9 @@ const frameRefLines = computed(() => {
       >
         <defs>
           <linearGradient id="otohaDomGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" :stop-color="palette.domTop" :stop-opacity="palette.domTopOp" />
-            <stop offset="100%" :stop-color="palette.domBot" :stop-opacity="palette.domBotOp" />
+            <stop offset="0%" :style="{ stopColor: palette.domTop }" />
+            <stop offset="100%" :style="{ stopColor: palette.domBot }" />
           </linearGradient>
-          <filter id="otohaHeroGlow1T" x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow
-              dx="0"
-              dy="2"
-              stdDeviation="2.8"
-              :flood-color="palette.v2_1t"
-              flood-opacity="0.22"
-            />
-          </filter>
-          <filter id="otohaHeroGlow4T" x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow
-              dx="0"
-              dy="2"
-              stdDeviation="2.6"
-              :flood-color="palette.v2_4t"
-              flood-opacity="0.22"
-            />
-          </filter>
         </defs>
 
         <!-- Y 轴网格与刻度 -->
@@ -988,13 +997,6 @@ const frameRefLines = computed(() => {
             :stroke-width="tr.width"
             :stroke-dasharray="tr.dashed"
             stroke-linecap="round"
-            :filter="
-              tr.glow === '1t'
-                ? 'url(#otohaHeroGlow1T)'
-                : tr.glow === '4t'
-                  ? 'url(#otohaHeroGlow4T)'
-                  : undefined
-            "
             class="pub-traj"
             :class="{ 'is-dimmed': isDimmed(tr.group) }"
           />
@@ -1073,7 +1075,6 @@ const frameRefLines = computed(() => {
               :fill="pt.color"
               :stroke="palette.markerStroke"
               stroke-width="1.7"
-              filter="url(#otohaHeroGlow1T)"
             />
             <polygon
               v-else-if="pt.shape === 'diamond_hero'"
@@ -1081,7 +1082,6 @@ const frameRefLines = computed(() => {
               :fill="pt.color"
               :stroke="palette.markerStroke"
               stroke-width="1.5"
-              filter="url(#otohaHeroGlow4T)"
             />
             <polygon
               v-else-if="pt.shape === 'star'"
@@ -1300,13 +1300,46 @@ const frameRefLines = computed(() => {
 
 <style scoped>
 .pub-pareto {
-  border: 1px solid var(--otoha-border-strong);
-  border-radius: 10px;
+  /* 出版级分类色板（Light / Dark 均在凹槽画布上满足可读对比） */
+  --series-pro-1t: #1d4ed8;
+  --series-v2-1t: var(--otoha-info);
+  --series-v2-4t: #0369a1;
+  --series-msime: #7e5a9b;
+  --series-zhiyi: #a94d72;
+  --series-rime: #4e657c;
+  --series-tb-rerank: #566b38;
+  --series-tb-b5: #2e6e58;
+  --dom-top: rgba(37, 99, 235, 0.14);
+  --dom-bot: rgba(37, 99, 235, 0.02);
+  --dom-stroke: rgba(37, 99, 235, 0.45);
+
+  border: 1px solid var(--otoha-border);
+  border-top-color: var(--otoha-border-elevation-top);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  border-radius: var(--otoha-radius-lg);
   background-color: var(--otoha-surface);
-  padding: 24px 26px 20px;
+  box-shadow: var(--otoha-shadow-card);
+  padding: 22px 24px 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.pub-pareto.is-dark {
+  --series-pro-1t: #60a5fa;
+  --series-v2-1t: #38bdf8;
+  --series-v2-4t: var(--otoha-accent);
+  --series-msime: #c4a5de;
+  --series-zhiyi: #e8a0bc;
+  --series-rime: #94adc0;
+  --series-tb-rerank: #b5ca8f;
+  --series-tb-b5: #84c9ad;
+  --dom-top: rgba(96, 165, 250, 0.18);
+  --dom-bot: rgba(56, 189, 248, 0.03);
+  --dom-stroke: rgba(96, 165, 250, 0.48);
 }
 
 .pub-header {
@@ -1332,23 +1365,24 @@ const frameRefLines = computed(() => {
 }
 
 .pub-title-brand {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--vp-c-text-1);
 }
 
 .pub-title-sub {
-  font-size: 18px;
-  font-weight: 450;
+  font-size: 16.5px;
+  font-weight: 500;
   color: var(--vp-c-text-2);
   letter-spacing: -0.01em;
 }
 
 .pub-hw-pill {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--otoha-accent);
+  line-height: 1.45;
+  color: var(--otoha-accent-text);
   background-color: var(--otoha-accent-soft);
   border: 1px solid var(--otoha-accent-border);
   padding: 2px 9px;
@@ -1364,29 +1398,51 @@ const frameRefLines = computed(() => {
   max-width: none !important;
 }
 
+/* Fluent 2 凹槽分段选择器 + 单元素物理滑动胶囊 */
 .pub-tabs {
+  position: relative;
   display: inline-flex;
   padding: 3px;
-  gap: 3px;
-  border-radius: 7px;
-  border: 1px solid var(--otoha-border);
+  gap: 2px;
+  border-radius: var(--otoha-radius-md);
+  border: 1px solid var(--otoha-border-subtle);
   background-color: var(--otoha-surface-subtle);
   flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.pub-tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--otoha-radius-sm);
+  background-color: var(--otoha-surface-elevated);
+  border: 1px solid var(--otoha-border);
+  border-top-color: var(--otoha-border-elevation-top);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  box-shadow: var(--otoha-shadow-segment);
+  pointer-events: none;
+  transition:
+    transform 220ms var(--otoha-ease),
+    width 220ms var(--otoha-ease),
+    height 220ms var(--otoha-ease);
 }
 
 .pub-tab {
+  position: relative;
+  z-index: 1;
   padding: 5px 11px;
-  border-radius: 5px;
+  border-radius: var(--otoha-radius-sm);
   border: 1px solid transparent;
   background: transparent;
   color: var(--vp-c-text-2);
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition:
-    background-color 150ms var(--otoha-ease),
-    color 150ms var(--otoha-ease),
-    border-color 150ms var(--otoha-ease);
+    color 160ms var(--otoha-ease-fluent),
+    background-color 160ms var(--otoha-ease-fluent);
 }
 
 .pub-tab:hover {
@@ -1394,15 +1450,28 @@ const frameRefLines = computed(() => {
 }
 
 .pub-tab.is-active {
-  background-color: var(--otoha-surface);
-  border-color: var(--otoha-border-strong);
-  color: var(--otoha-accent);
+  color: var(--vp-c-text-1);
   font-weight: 600;
 }
 
+.pub-tabs:not(.has-indicator) .pub-tab.is-active {
+  background-color: var(--otoha-surface-elevated);
+  border-color: var(--otoha-border);
+  border-top-color: var(--otoha-border-elevation-top);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  box-shadow: var(--otoha-shadow-segment);
+}
+
+/* 凹槽图表画布 */
 .pub-stage {
   position: relative;
   width: 100%;
+  min-width: 0;
+  padding: 12px 10px 8px;
+  border-radius: var(--otoha-radius-md);
+  border: 1px solid var(--otoha-border-subtle);
+  background-color: var(--otoha-surface-subtle);
+  box-sizing: border-box;
 }
 
 .pub-svg {
@@ -1414,14 +1483,14 @@ const frameRefLines = computed(() => {
 
 .pub-halo-text {
   paint-order: stroke;
-  stroke-width: 3.4px;
+  stroke-width: 3.6px;
   stroke-linejoin: round;
-  transition: opacity 150ms var(--otoha-ease);
+  transition: opacity 160ms var(--otoha-ease-fluent);
 }
 
 .pub-traj,
 .pub-node {
-  transition: opacity 150ms var(--otoha-ease);
+  transition: opacity 160ms var(--otoha-ease-fluent);
 }
 
 .pub-node {
@@ -1429,21 +1498,53 @@ const frameRefLines = computed(() => {
   outline: none;
 }
 
-.is-dimmed {
-  opacity: 0.24;
+.pub-node:focus-visible {
+  outline: none;
 }
 
-/* 悬停 / 钉选详情卡片 */
+.pub-node:focus-visible circle:last-child {
+  stroke: var(--otoha-accent);
+  stroke-width: 2;
+}
+
+.is-dimmed {
+  opacity: 0.22;
+}
+
+/* Fluent 2 Acrylic 浮层详情卡 */
+@keyframes tt-enter {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
 .pub-tooltip {
   position: absolute;
   z-index: 25;
   width: min(336px, calc(100vw - 44px));
   padding: 13px 15px;
-  border-radius: 9px;
+  border-radius: var(--otoha-radius-md);
   border: 1px solid var(--otoha-border-strong);
-  background-color: var(--vp-c-bg-elv);
+  border-top-color: var(--otoha-border-elevation-top);
+  border-bottom-color: var(--otoha-border-elevation-bottom);
+  background-color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
   box-shadow: var(--otoha-shadow-panel);
   pointer-events: none;
+  animation: tt-enter 160ms var(--otoha-ease-fluent);
+}
+
+.pub-pareto.is-dark .pub-tooltip {
+  background-color: rgba(43, 46, 52, 0.94);
+  border-color: rgba(255, 255, 255, 0.13);
+  border-top-color: rgba(255, 255, 255, 0.16);
+  border-bottom-color: rgba(0, 0, 0, 0.36);
 }
 
 .tt-head {
@@ -1470,19 +1571,22 @@ const frameRefLines = computed(() => {
 .tt-ctx-tag {
   font-size: 11px;
   font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
   white-space: nowrap;
   flex-shrink: 0;
+  border: 1px solid transparent;
 }
 
 .tt-ctx-tag.is-yes {
   background-color: var(--otoha-accent-soft);
-  color: var(--otoha-accent);
+  border-color: var(--otoha-accent-border);
+  color: var(--otoha-accent-text);
 }
 
 .tt-ctx-tag.is-no {
   background-color: var(--otoha-surface-subtle);
+  border-color: var(--otoha-border);
   color: var(--vp-c-text-3);
 }
 
@@ -1492,8 +1596,8 @@ const frameRefLines = computed(() => {
   gap: 8px 10px;
   margin: 0;
   padding: 9px 0;
-  border-top: 1px solid var(--vp-c-divider);
-  border-bottom: 1px solid var(--vp-c-divider);
+  border-top: 1px solid var(--otoha-border-subtle);
+  border-bottom: 1px solid var(--otoha-border-subtle);
 }
 
 .tt-hw {
@@ -1502,7 +1606,7 @@ const frameRefLines = computed(() => {
   gap: 7px 10px;
   margin: 0;
   padding: 8px 0;
-  border-bottom: 1px solid var(--vp-c-divider);
+  border-bottom: 1px solid var(--otoha-border-subtle);
 }
 
 .tt-metrics dt,
@@ -1527,12 +1631,15 @@ const frameRefLines = computed(() => {
   max-width: none !important;
 }
 
-/* 三行出版级分组图例 */
+/* 三行出版级分组图例（凹槽轻底区） */
 .pub-legend {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding-top: 6px;
+  padding: 11px 14px;
+  border-radius: var(--otoha-radius-md);
+  border: 1px solid var(--otoha-border-subtle);
+  background-color: var(--otoha-surface-subtle);
 }
 
 .leg-row {
@@ -1544,10 +1651,10 @@ const frameRefLines = computed(() => {
 }
 
 .leg-group {
-  width: 86px;
+  width: 88px;
   flex-shrink: 0;
-  font-weight: 650;
-  font-size: 12px;
+  font-weight: 600;
+  font-size: 11.8px;
   color: var(--vp-c-text-3);
 }
 
@@ -1556,6 +1663,7 @@ const frameRefLines = computed(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 18px;
+  min-width: 0;
 }
 
 .leg-item {
@@ -1563,7 +1671,7 @@ const frameRefLines = computed(() => {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: color 140ms var(--otoha-ease);
+  transition: color 140ms var(--otoha-ease-fluent);
 }
 
 .leg-item.is-static {
@@ -1579,8 +1687,8 @@ const frameRefLines = computed(() => {
 }
 
 .pub-footer {
-  border-top: 1px solid var(--vp-c-divider);
-  padding-top: 12px;
+  border-top: 1px solid var(--otoha-border-subtle);
+  padding-top: 11px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1599,6 +1707,10 @@ const frameRefLines = computed(() => {
     padding: 16px 14px 14px;
   }
 
+  .pub-stage {
+    padding: 8px 4px 6px;
+  }
+
   .pub-title-brand {
     font-size: 17px;
   }
@@ -1612,6 +1724,7 @@ const frameRefLines = computed(() => {
     transform: none !important;
     width: 100%;
     margin-top: 10px;
+    box-sizing: border-box;
   }
 
   .leg-row {
@@ -1621,6 +1734,21 @@ const frameRefLines = computed(() => {
 
   .leg-group {
     width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pub-tab-indicator,
+  .pub-tab,
+  .pub-halo-text,
+  .pub-traj,
+  .pub-node,
+  .leg-item {
+    transition-duration: 0.01ms !important;
+  }
+
+  .pub-tooltip {
+    animation: none !important;
   }
 }
 </style>

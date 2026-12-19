@@ -1,0 +1,3 @@
+# Cloudflare Pages 永久重定向（旧路径兼容）
+/models/sae-customization /guide/sae-customization 301
+/models/sae-customization.html /guide/sae-customization 301
