@@ -11,7 +11,7 @@ mod infer;
 mod olp;
 mod rpc;
 
-use crate::{daemon, model_spec::RUNTIME_VERSION, transport};
+use crate::{BUILD_VERSION, daemon, transport};
 use anyhow::{Result, ensure};
 use std::path::PathBuf;
 
@@ -23,7 +23,7 @@ pub fn run() -> Result<()> {
     ensure!(args.len() >= 2, "{USAGE}");
 
     if matches!(args[1].as_str(), "--version" | "-V" | "version") {
-        println!("otoha-runtime {RUNTIME_VERSION}");
+        println!("otoha-runtime {BUILD_VERSION}");
         return Ok(());
     }
 

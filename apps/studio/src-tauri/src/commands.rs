@@ -50,7 +50,7 @@ fn emit_progress_done(app: &AppHandle, kind: &str, target_id: &str) {
 /// 单次聚合获取引擎状态、配置、模型、SAE 补丁、词库/规则包、方案、服务托管态、更新目录与遥测预览。
 #[tauri::command]
 pub async fn get_studio_snapshot() -> Result<Value, String> {
-    let studio_version = env!("CARGO_PKG_VERSION");
+    let studio_version = env!("OTOHA_BUILD_VERSION");
     match ctl::rpc(json!({"type": "get_studio_snapshot", "tray": false}), RPC_SHORT).await {
         Ok(mut val) => {
             if let Some(obj) = val.as_object_mut() {

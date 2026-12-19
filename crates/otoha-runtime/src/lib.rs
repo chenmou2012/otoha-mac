@@ -6,6 +6,11 @@ pub mod cli;
 pub mod daemon;
 pub mod ipc;
 
+/// 编译期注入的完整构建版本号（SemVer 2.0.0，含 `+g<7位hash>[.dirty]` 构建元数据）。
+pub const BUILD_VERSION: &str = env!("OTOHA_BUILD_VERSION");
+/// 编译期注入的 7 位 Git 提交短哈希（无 `.git` 且未设置 `OTOHA_GIT_COMMIT` 时为空串）。
+pub const GIT_COMMIT: &str = env!("OTOHA_GIT_COMMIT");
+
 // 统一导出拆分后的领域 crate，保持对外模块路径稳定
 pub use otoha_protocol::{client as transport, messages as protocol};
 pub use otoha_rt::{

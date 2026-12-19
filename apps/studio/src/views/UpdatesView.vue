@@ -493,7 +493,16 @@ function saveCustomEndpoint() {
                 </thead>
                 <tbody class="divide-y divide-border-subtle">
                   <tr v-for="rel in appReleases" :key="rel.version">
-                    <td class="mono-num whitespace-nowrap px-3 py-2 font-semibold text-text">v{{ rel.version }}</td>
+                    <td class="mono-num whitespace-nowrap px-3 py-2 font-semibold text-text">
+                      <span>v{{ rel.version }}</span>
+                      <span
+                        v-if="rel.git_commit"
+                        class="ml-1.5 font-normal text-[11px] text-text-muted"
+                        :title="`Git Commit: ${rel.git_commit}`"
+                      >
+                        +g{{ rel.git_commit.slice(0, 7) }}
+                      </span>
+                    </td>
                     <td class="whitespace-nowrap px-3 py-2 text-text-secondary">
                       {{ rel.channel === "stable" ? "稳定" : rel.channel }}
                       <span v-if="rel.preferred" class="ml-1 text-primary">· 推荐</span>

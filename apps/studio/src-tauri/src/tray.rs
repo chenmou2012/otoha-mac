@@ -113,7 +113,7 @@ pub(crate) fn build_tray_menu(app: &AppHandle) -> tauri::Result<(Menu<tauri::Wry
         .and_then(|s| s["runtime_version"].as_str())
         .map(str::trim)
         .unwrap_or("");
-    let app_version = env!("CARGO_PKG_VERSION");
+    let app_version = env!("OTOHA_BUILD_VERSION");
     let runtime_mismatch_item = (online
         && !runtime_version.is_empty()
         && runtime_version != app_version)

@@ -3,8 +3,9 @@
 //! 许可证：GPL-3.0-or-later
 
 use crate::{
+    BUILD_VERSION,
     inference::LoadedPack,
-    model_spec::{RUNTIME_VERSION, read_and_verify_manifest, validate_for_current_runtime},
+    model_spec::{read_and_verify_manifest, validate_for_current_runtime},
     omp_archive::StagedModelDir,
 };
 use anyhow::Result;
@@ -18,7 +19,7 @@ pub(super) fn run(model_arg: &Path) -> Result<()> {
     if !compat.compatible {
         let report = json!({
             "ok": false,
-            "runtime_version": RUNTIME_VERSION,
+            "runtime_version": BUILD_VERSION,
             "compatibility": compat,
             "metadata": manifest.metadata,
         });
@@ -33,7 +34,7 @@ pub(super) fn run(model_arg: &Path) -> Result<()> {
     let pack = LoadedPack::load(staged.path())?;
     let report = json!({
         "ok": true,
-        "runtime_version": RUNTIME_VERSION,
+        "runtime_version": BUILD_VERSION,
         "spec_version": pack.model.manifest.spec_version,
         "compatibility": compat,
         "metadata": pack.model.manifest.metadata,

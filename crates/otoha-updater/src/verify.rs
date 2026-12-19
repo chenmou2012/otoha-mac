@@ -243,10 +243,13 @@ pub fn verify_catalog_envelope_with_keys(
     DateTime::parse_from_rfc3339(&catalog.published_at)
         .context("catalog.published_at 时间格式非法")?;
 
-    // 校验程序多版本目录与唯一首选版本
+    // 校验程序多版本目录与唯一首选版本（在线目录发布号不得携带 +build 元数据，兼容旧客户端校验器）
+    let preferred_ver = Version::parse(&catalog.apps.preferred_version)
+        .context("apps.preferred_version 不是合法 SemVer")?;
     ensure!(
-        Version::parse(&catalog.apps.preferred_version).is_ok(),
-        "apps.preferred_version 不是合法 SemVer"
+        preferred_ver.build.is_empty(),
+        "apps.preferred_version 不能包含 +build 元数据：{}",
+        catalog.apps.preferred_version
     );
     ensure!(
         !catalog.apps.releases.is_empty(),
@@ -256,9 +259,11 @@ pub fn verify_catalog_envelope_with_keys(
     let mut pref_app_cnt = 0usize;
     let mut pref_app_matched = false;
     for r in &catalog.apps.releases {
+        let parsed_ver = Version::parse(&r.version)
+            .with_context(|| format!("存在非法程序版本号：{}", r.version))?;
         ensure!(
-            Version::parse(&r.version).is_ok(),
-            "存在非法程序版本号：{}",
+            parsed_ver.build.is_empty(),
+            "程序发布版本号不能包含 +build 元数据：{}",
             r.version
         );
         ensure!(
@@ -270,6 +275,12 @@ pub fn verify_catalog_envelope_with_keys(
             ensure!(
                 is_allowed_url(url, allow_loopback_http),
                 "程序发布页链接仅允许 https://：{url}"
+            );
+        }
+        if let Some(commit) = &r.git_commit {
+            ensure!(
+                is_valid_git_commit_hex(commit),
+                "程序发布条目 git_commit 格式非法（需为 7-40 位小写十六进制）：{commit}"
             );
         }
         for asset in r.assets.values() {
@@ -577,10 +588,22 @@ pub fn verify_catalog_envelope_with_keys(
     Ok(catalog)
 }
 
-/// 比较两个 SemVer 字符串，`candidate > current` 返回 `true`。
+/// 校验是否为合法的 7-40 位小写十六进制 Git Commit SHA。
+pub fn is_valid_git_commit_hex(s: &str) -> bool {
+    (7..=40).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// 剥离 SemVer `+build` 元数据，返回纯发布版本号（供匿名遥测与严格 SemVer 边界使用）。
+pub fn strip_build_metadata(version: &str) -> &str {
+    version.split('+').next().unwrap_or(version).trim()
+}
+
+/// 比较两个 SemVer 字符串（按 SemVer 2.0.0 §10 忽略 `+build` 元数据），`candidate > current` 返回 `true`。
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     match (Version::parse(current), Version::parse(candidate)) {
-        (Ok(cur), Ok(cand)) => cand > cur,
+        (Ok(cur), Ok(cand)) => cand.cmp_precedence(&cur).is_gt(),
         _ => false,
     }
 }
@@ -636,14 +659,14 @@ fn check_runtime_version_bounds(
     let Ok(min_v) = Version::parse(min_raw) else {
         return Err(format!("{label} min_runtime_version 非法：{min_raw}"));
     };
-    if rt < min_v {
+    if rt.cmp_precedence(&min_v).is_lt() {
         return Err(format!(
             "需要 otoha-runtime >= {min_raw}（当前 {runtime_version}）"
         ));
     }
     if let Some(max_s) = max_raw
         && let Ok(max_v) = Version::parse(max_s)
-        && rt > max_v
+        && rt.cmp_precedence(&max_v).is_gt()
     {
         return Err(format!(
             "仅支持 otoha-runtime <= {max_s}（当前 {runtime_version}）"
@@ -679,13 +702,13 @@ pub fn announcement_matches(
     if let Ok(cur) = Version::parse(app_version) {
         if let Some(min_v) = &ann.min_app_version
             && let Ok(parsed) = Version::parse(min_v)
-            && cur < parsed
+            && cur.cmp_precedence(&parsed).is_lt()
         {
             return false;
         }
         if let Some(max_v) = &ann.max_app_version
             && let Ok(parsed) = Version::parse(max_v)
-            && cur > parsed
+            && cur.cmp_precedence(&parsed).is_gt()
         {
             return false;
         }
@@ -820,9 +843,52 @@ mod model_id_tests {
         assert!(!is_key_expired(1_000, Some(pgp::types::Duration::from_secs(500)), 1_500));
         assert!(is_key_expired(1_000, Some(pgp::types::Duration::from_secs(500)), 1_501));
 
-        // SemVer 严格大于
+        // SemVer 严格大于（按 SemVer 2.0.0 §10 忽略 +build 元数据）
         assert!(!is_newer_version("0.4.2-rc.1", "0.4.2-rc.1"));
         assert!(is_newer_version("0.4.2-rc.1", "0.4.2"));
         assert!(!is_newer_version("0.4.2", "0.4.2-rc.1"));
+        assert!(!is_newer_version("0.5.0-rc.2+g18427ba", "0.5.0-rc.2"));
+        assert!(!is_newer_version("0.5.0-rc.2", "0.5.0-rc.2+g18427ba"));
+        assert!(!is_newer_version(
+            "0.5.0-rc.2+g18427ba.dirty",
+            "0.5.0-rc.2+gfffffff"
+        ));
+        assert!(is_newer_version("0.5.0-rc.2+g18427ba", "0.5.0"));
+        assert_eq!(
+            super::strip_build_metadata("0.5.0-rc.2+g18427ba.dirty"),
+            "0.5.0-rc.2"
+        );
+        assert_eq!(super::strip_build_metadata("0.5.0"), "0.5.0");
+        assert!(super::is_valid_git_commit_hex("18427ba"));
+        assert!(super::is_valid_git_commit_hex(&"a".repeat(40)));
+        assert!(!super::is_valid_git_commit_hex("18427b"));
+        assert!(!super::is_valid_git_commit_hex("18427BA"));
+        assert!(
+            super::check_runtime_version_bounds(
+                "0.5.0-rc.1",
+                Some("0.5.0-rc.2"),
+                "0.5.0-rc.2+g18427ba.dirty",
+                "模型"
+            )
+            .is_ok()
+        );
+        assert!(
+            super::check_runtime_version_bounds(
+                "0.5.0-rc.2",
+                Some("0.5.0-rc.2"),
+                "0.5.0-rc.2+g18427ba",
+                "模型"
+            )
+            .is_ok()
+        );
+        assert!(
+            super::check_runtime_version_bounds(
+                "0.5.0",
+                None,
+                "0.5.0-rc.2+g18427ba",
+                "模型"
+            )
+            .is_err()
+        );
     }
 }

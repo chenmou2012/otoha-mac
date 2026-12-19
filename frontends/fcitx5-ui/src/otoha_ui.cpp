@@ -133,6 +133,10 @@ OtohaUI::OtohaUI(fcitx::Instance* instance)
         ev->setOneShot();
         return true;
       });
+#ifdef OTOHA_BUILD_VERSION
+  FCITX_INFO() << "otohaui: Fluent 2 animated candidate UI initialized (v"
+               << OTOHA_BUILD_VERSION << ")";
+#endif
 }
 
 OtohaUI::~OtohaUI() {

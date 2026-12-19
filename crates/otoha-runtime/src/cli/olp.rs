@@ -13,12 +13,9 @@ use otoha_rt::{
             SEC_PHRASE_BLOCK_INDEX, SEC_S2T_MAP, SEC_TAG_VOCAB, SEC_TOMBSTONES,
         },
     },
-    package::{
-        manifest::RUNTIME_VERSION,
-        olp::{
-            OLP_COMPLETE_SPEC_LINE, OlpManifest, extract_olp_to_dir, read_and_verify_olp_dir,
-            validate_role_sections,
-        },
+    package::olp::{
+        OLP_COMPLETE_SPEC_LINE, OlpManifest, extract_olp_to_dir, read_and_verify_olp_dir,
+        validate_role_sections,
     },
 };
 use serde::Deserialize;
@@ -237,7 +234,7 @@ pub(super) fn run_pack(input_jsonl: &Path, manifest_tpl: &Path, out_dir: &Path) 
 
     let report = json!({
         "ok": true,
-        "runtime_version": RUNTIME_VERSION,
+        "runtime_version": crate::BUILD_VERSION,
         "lexicon_id": manifest.lexicon_id,
         "role": manifest.role,
         "olex_size_bytes": olex_bytes.len(),
@@ -334,7 +331,7 @@ pub(super) fn run_check(target: &Path, queries: &[String]) -> Result<()> {
 
     let report = json!({
         "ok": true,
-        "runtime_version": RUNTIME_VERSION,
+        "runtime_version": crate::BUILD_VERSION,
         "lexicon_id": manifest.lexicon_id,
         "version": manifest.version,
         "role": manifest.role,

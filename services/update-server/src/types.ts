@@ -27,6 +27,7 @@ export interface AppReleaseEntry {
   security_fix?: boolean;
   notes_md: string;
   release_page_url?: string | null;
+  git_commit?: string | null;
   linux_hint?: string | null;
   assets?: Record<string, BinaryAsset>;
 }

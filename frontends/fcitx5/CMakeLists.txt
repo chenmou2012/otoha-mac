@@ -42,6 +42,12 @@ endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/OtohaCommon.cmake")
 set(_otoha_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 
+otoha_resolve_build_version(_otoha_build_ver _otoha_git_commit "${PROJECT_VERSION}" "${_otoha_repo_root}")
+target_compile_definitions(otoha PRIVATE
+    OTOHA_BUILD_VERSION="${_otoha_build_ver}"
+    OTOHA_GIT_COMMIT="${_otoha_git_commit}"
+)
+
 otoha_link_nlohmann_json(otoha PRIVATE "${_otoha_repo_root}" TRUE)
 
 # 标准 Fcitx5 插件与输入法清单安装路径

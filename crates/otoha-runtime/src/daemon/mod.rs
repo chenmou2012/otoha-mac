@@ -8,12 +8,12 @@ pub mod state;
 pub mod worker;
 
 use crate::{
+    BUILD_VERSION,
     composer::ComposeLruCache,
     config::{ConfigStore, RuntimeConfig, default_config_path},
     inference::{LoadedPack, list_models_multi},
     ipc,
     learning::{LearningStore, default_learning_db_path},
-    model_spec::RUNTIME_VERSION,
     omp_archive::is_omp_archive,
     package::{
         manifest::is_valid_model_id,
@@ -65,7 +65,7 @@ pub(crate) struct RuntimeUpdaterHost(pub(crate) Arc<RuntimeState>);
 impl UpdaterHostCallbacks for RuntimeUpdaterHost {
     fn runtime_identity(&self) -> (String, String) {
         let meta = self.0.snapshot_meta();
-        (meta.model_id, RUNTIME_VERSION.to_owned())
+        (meta.model_id, BUILD_VERSION.to_owned())
     }
 
     fn installed_pack_versions(&self) -> (Vec<(String, String)>, Vec<(String, String)>) {
@@ -175,7 +175,7 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
                 None => {
                     eprintln!(
                         "提示：未发现兼容当前 OtohaRuntime v{} 的 OMP v2.0 模型包，守护进程已进入无模型待机模式（请在 Otoha Studio 导入 .omp 模型包）",
-                        RUNTIME_VERSION
+                        BUILD_VERSION
                     );
                     (search_dirs, None, None, None)
                 }
@@ -235,11 +235,15 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
         default_learning_db_path(),
         initial_cfg.privacy_mode,
     ));
-    let trace_recorder = Arc::new(crate::trace::TraceRecorder::open(
+    let trace_recorder = Arc::new(crate::trace::TraceRecorder::open_with_version(
         crate::trace::default_trace_dir(),
         &initial_cfg,
+        BUILD_VERSION.to_owned(),
     ));
-    let updater = Arc::new(UpdaterService::new(config_store.clone())?);
+    let updater = Arc::new(UpdaterService::new_with_version(
+        config_store.clone(),
+        BUILD_VERSION.to_owned(),
+    )?);
     let async_rt = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)

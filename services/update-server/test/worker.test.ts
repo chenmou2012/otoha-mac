@@ -499,6 +499,14 @@ describe("otoha-update-server", () => {
     badAnnVer.announcements[0].min_app_version = "not-semver";
     expect(validateCatalogPayload(JSON.stringify(badAnnVer)).ok).toBe(false);
 
+    const goodCommit = structuredClone(EXAMPLE_CATALOG);
+    (goodCommit.apps.releases[0] as Record<string, unknown>).git_commit = "18427ba";
+    expect(validateCatalogPayload(JSON.stringify(goodCommit)).ok).toBe(true);
+
+    const badCommit = structuredClone(EXAMPLE_CATALOG);
+    (badCommit.apps.releases[0] as Record<string, unknown>).git_commit = "NOT_HEX";
+    expect(validateCatalogPayload(JSON.stringify(badCommit)).ok).toBe(false);
+
     // 4. 完整发布流程返回 lexicons_count 与 rules_count
     const { db } = createSqliteD1();
     const env: Env = {

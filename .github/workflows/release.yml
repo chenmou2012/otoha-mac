@@ -30,6 +30,7 @@ jobs:
         run: |
           tag="${{ github.event.inputs.tag || github.ref_name }}"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "git_commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -52,6 +53,7 @@ jobs:
           shared-key: linux-2404-release
       - name: Build Studio frontend & isolated Rust binaries
         env:
+          OTOHA_GIT_COMMIT: ${{ steps.ver.outputs.git_commit }}
           OTOHA_UPDATE_BASE_URL: ${{ vars.OTOHA_UPDATE_BASE_URL }}
           OTOHA_UPDATE_PGP_KEYS_JSON: ${{ vars.OTOHA_UPDATE_PGP_KEYS_JSON }}
           OTOHA_GITHUB_VARS_JSON: ${{ toJSON(vars) }}
@@ -92,7 +94,11 @@ jobs:
           OTOHA_UPDATE_BASE_URL="$UPDATE_URL" \
           OTOHA_UPDATE_PGP_KEYS_JSON="$PGP_JSON" \
             cargo build --release --locked -p otoha-runtime --bin otoha-runtime
+          ./target/release/otoha-runtime --version
+          ./target/release/otohactl --version
       - name: Build native fcitx5-otoha plugin
+        env:
+          OTOHA_GIT_COMMIT: ${{ steps.ver.outputs.git_commit }}
         run: |
           cmake -S frontends/fcitx5 -B frontends/fcitx5/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -100,6 +106,8 @@ jobs:
             -DBUILD_TESTING=OFF
           cmake --build frontends/fcitx5/build
       - name: Build native fcitx5-otoha-ui Fluent 2 candidate plugin
+        env:
+          OTOHA_GIT_COMMIT: ${{ steps.ver.outputs.git_commit }}
         run: |
           cargo build --release --locked -p otoha-ui-renderer
           cmake -S frontends/fcitx5-ui -B frontends/fcitx5-ui/build -G Ninja \

@@ -1122,3 +1122,74 @@ async fn cached_catalog_downloads_respect_offline_consent_gate() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn build_metadata_in_app_version_is_preserved_in_snapshot_and_stripped_in_telemetry() {
+    let signer = TestPgpSigner::generate();
+    let keys = signer.trusted_key_ring();
+    let cat = serde_json::json!({
+        "schema_version": 1,
+        "catalog_seq": 1,
+        "published_at": "2026-12-19T00:00:00Z",
+        "apps": {
+            "preferred_version": "0.5.0-rc.2",
+            "preferred_by_channel": { "stable": "0.5.0-rc.2" },
+            "releases": [{
+                "version": "0.5.0-rc.2",
+                "channel": "stable",
+                "preferred": true,
+                "published_at": "2026-12-19T00:00:00Z",
+                "git_commit": "18427ba",
+                "notes_md": "rc2",
+                "assets": {}
+            }]
+        },
+        "models": {
+            "preferred_model_id": "m1",
+            "releases": [{
+                "model_id": "m1",
+                "display_name": "M1",
+                "version": "1.0.0",
+                "track": "flagship",
+                "preferred": true,
+                "published_at": "2026-12-19T00:00:00Z",
+                "min_runtime_version": "0.5.0-rc.2",
+                "max_runtime_version": "0.5.0-rc.2",
+                "license": "Apache-2.0",
+                "filename": "m1.omp",
+                "size_bytes": 100,
+                "sha256": "a".repeat(64),
+                "mirrors": [{"name": "primary", "url": "https://dl.otoha.test/m1.omp", "priority": 1}]
+            }]
+        },
+        "announcements": []
+    });
+    let env = signer.sign_envelope(cat);
+    let verified = verify_catalog_envelope_with_keys(&env, &keys, 0, false).unwrap();
+
+    let tmp = std::env::temp_dir().join(format!("otoha-upd-bver-{}", uuid::Uuid::new_v4()));
+    let cfg_store = Arc::new(otoha_storage::config::ConfigStore::load(
+        tmp.join("config.json"),
+        String::new(),
+    ));
+    let svc = UpdaterService::new_custom(
+        cfg_store,
+        tmp.join("updater_state.json"),
+        tmp.join("cache"),
+        "0.5.0-rc.2+g18427ba.dirty".to_owned(),
+        "https://dl.otoha.test".to_owned(),
+        keys,
+        false,
+    )
+    .unwrap();
+    svc.inner.lock().unwrap().catalog = Some(verified);
+
+    let snap = svc.snapshot();
+    assert_eq!(snap.app_version, "0.5.0-rc.2+g18427ba.dirty");
+    assert!(!snap.app_update_available);
+
+    let hb = svc.preview_telemetry_payload("m1");
+    assert_eq!(hb.app_version, "0.5.0-rc.2");
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

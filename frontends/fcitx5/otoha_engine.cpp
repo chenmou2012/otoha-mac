@@ -13,6 +13,7 @@
 
 #include <fcitx-utils/capabilityflags.h>
 #include <fcitx-utils/keysym.h>
+#include <fcitx-utils/log.h>
 #include <fcitx/globalconfig.h>
 #include <fcitx/inputcontextmanager.h>
 #include <fcitx/inputmethodgroup.h>
@@ -169,6 +170,9 @@ OtohaEngine::OtohaEngine(fcitx::Instance* instance)
       factory_([this](fcitx::InputContext&) { return new OtohaState(next_wire_id_++); }),
       ctx_store_(otoha_ctx_store_new()) {
   instance_->inputContextManager().registerProperty("otohaState", &factory_);
+#ifdef OTOHA_BUILD_VERSION
+  FCITX_INFO() << "otoha: Fcitx5 engine loaded (v" << OTOHA_BUILD_VERSION << ")";
+#endif
 
   studio_action_.setShortText("打开 Otoha 控制面板");
   studio_action_.setIcon("otoha-studio");

@@ -30,7 +30,7 @@ impl OutputMode {
 #[derive(Debug, Parser)]
 #[command(
     name = "otohactl",
-    version,
+    version = env!("OTOHA_BUILD_VERSION"),
     about = "Otoha 音羽输入法命令行控制工具（直连 otoha-runtime 守护进程 + Linux systemd --user 托管）"
 )]
 pub struct Cli {

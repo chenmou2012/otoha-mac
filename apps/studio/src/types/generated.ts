@@ -313,7 +313,7 @@ export type MirrorUrl = { name: string, url: string, priority?: number, region?:
 
 export type BinaryAsset = { filename: string, size_bytes: number, sha256: string, mirrors: Array<MirrorUrl>, };
 
-export type AppReleaseEntry = { version: string, channel: string, preferred: boolean, published_at: string, min_upgrade_from?: string, yanked: boolean, security_fix: boolean, notes_md: string, release_page_url?: string, linux_hint?: string, assets: { [key in string]?: BinaryAsset }, };
+export type AppReleaseEntry = { version: string, channel: string, preferred: boolean, published_at: string, min_upgrade_from?: string, yanked: boolean, security_fix: boolean, notes_md: string, release_page_url?: string, git_commit?: string, linux_hint?: string, assets: { [key in string]?: BinaryAsset }, };
 
 export type ModelMetrics = { ob_challenge_p1?: number, ob_natural_p1?: number, pd_p1?: number, tp_p1?: number, p50_ms?: number, };
 

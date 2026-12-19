@@ -17,6 +17,7 @@ import type {
 } from "./types.js";
 
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
+const GIT_COMMIT_RE = /^[0-9a-f]{7,40}$/;
 const MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const PACK_ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/;
 const MAX_OLP_ARCHIVE_BYTES = 2_684_354_560; // 2560 MiB（对齐 OLP-SPEC-1.0）
@@ -237,6 +238,11 @@ export function validateCatalogPayload(payloadStr: string): { ok: true; catalog:
     if (r.release_page_url !== undefined && r.release_page_url !== null) {
       if (!isValidHttpsUrl(r.release_page_url, 512)) {
         return { ok: false, error: `${ctx}.release_page_url 必须为合法 https://` };
+      }
+    }
+    if (r.git_commit !== undefined && r.git_commit !== null) {
+      if (typeof r.git_commit !== "string" || !GIT_COMMIT_RE.test(r.git_commit)) {
+        return { ok: false, error: `${ctx}.git_commit 必须为 7-40 位小写十六进制提交哈希` };
       }
     }
     if (r.assets !== undefined) {

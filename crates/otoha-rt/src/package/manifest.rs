@@ -37,9 +37,29 @@ pub const SUPPORTED_CAPABILITIES: &[&str] = &[
     "lexicon_rules_v1",
 ];
 
-/// 标准 SemVer 2.0.0 解析与比较封装（委托纯 Rust 零网络 `semver` crate，消除手写解析漂移）。
-#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
+/// 标准 SemVer 2.0.0 解析与比较封装（委托纯 Rust 零网络 `semver` crate，严格按 §10 忽略 `+build` 元数据）。
+#[derive(Debug, Clone)]
 pub struct SemVer(pub semver::Version);
+
+impl PartialEq for SemVer {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.cmp_precedence(&other.0).is_eq()
+    }
+}
+
+impl Eq for SemVer {}
+
+impl PartialOrd for SemVer {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SemVer {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.cmp_precedence(&other.0)
+    }
+}
 
 impl SemVer {
     pub fn parse(raw: &str) -> Result<Self> {
@@ -918,6 +938,23 @@ mod tests {
         assert!(SemVer::parse("0.10.0").unwrap() > SemVer::parse("0.4.0").unwrap());
         assert!(SemVer::parse("0.4.0").unwrap() > SemVer::parse("0.4.0-rc.1").unwrap());
         assert!(SemVer::parse("0.4.0-rc.10").unwrap() > SemVer::parse("0.4.0-rc.2").unwrap());
+        // SemVer 2.0.0 §10：+build 元数据不参与优先级比较
+        assert_eq!(
+            SemVer::parse("0.5.0-rc.2+g18427ba").unwrap(),
+            SemVer::parse("0.5.0-rc.2").unwrap()
+        );
+        assert_eq!(
+            SemVer::parse("0.5.0-rc.2+g18427ba.dirty").unwrap(),
+            SemVer::parse("0.5.0-rc.2+gfffffff").unwrap()
+        );
+        assert!(
+            SemVer::parse("0.5.0-rc.2+g18427ba").unwrap()
+                <= SemVer::parse("0.5.0-rc.2").unwrap()
+        );
+        assert!(
+            SemVer::parse("0.5.0-rc.2+g18427ba.dirty").unwrap()
+                >= SemVer::parse("0.5.0-rc.2").unwrap()
+        );
         assert!(SemVer::parse("0.4").is_err());
         assert!(SemVer::parse("01.0.0").is_err());
     }
@@ -926,8 +963,16 @@ mod tests {
     fn runtime_version_and_capability_gate_enforces_omp_v2_and_mandatory_lexicon() {
         let ok_v2 = sample_v2_manifest("0.5.0-rc.1", None, vec!["omp_v2_safetensors", "olex_v1"]);
         assert!(validate_manifest_gate(&ok_v2, "0.5.0-rc.1").compatible);
+        assert!(validate_manifest_gate(&ok_v2, "0.5.0-rc.1+g18427ba").compatible);
+        assert!(validate_manifest_gate(&ok_v2, "0.5.0-rc.1+g18427ba.dirty").compatible);
         assert!(validate_manifest_gate(&ok_v2, "0.5.0").compatible);
         assert!(!validate_manifest_gate(&ok_v2, "0.4.2-rc.1").compatible);
+        let bounded = sample_v2_manifest(
+            "0.5.0-rc.1",
+            Some("0.5.0-rc.2"),
+            vec!["omp_v2_safetensors", "olex_v1"],
+        );
+        assert!(validate_manifest_gate(&bounded, "0.5.0-rc.2+g18427ba.dirty").compatible);
 
         // OMP v1.0 必须被显式拒绝并给出升级提示
         let mut legacy_v1 = ok_v2.clone();

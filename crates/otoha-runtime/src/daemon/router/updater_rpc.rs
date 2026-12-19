@@ -3,12 +3,13 @@
 //! 许可证：GPL-3.0-or-later
 
 use crate::{
+    BUILD_VERSION,
     daemon::{
         RuntimeUpdaterHost,
         state::{RuntimeState, reply_writer},
     },
     inference::{SaePatchSet, list_models_multi},
-    model_spec::{RUNTIME_VERSION, read_and_verify_manifest},
+    model_spec::read_and_verify_manifest,
     package::{
         manifest::is_valid_model_id,
         pack_store::{
@@ -152,7 +153,7 @@ pub(super) fn build_status_value(shared: &RuntimeState) -> Value {
     };
     json!({
         "type": "status",
-        "runtime_version": RUNTIME_VERSION,
+        "runtime_version": BUILD_VERSION,
         "model_ready": meta.ready,
         "lexicon_ready": lex_info.is_some(),
         "lexicon": lex_info,
@@ -798,7 +799,7 @@ fn handle_updater_download_model<W: Write + Send + 'static>(
     let w_ref = writer.clone();
     let svc = shared.updater.clone();
     let dl_res = shared.async_rt.block_on(async {
-        svc.download_model_to_cache(&model_id, RUNTIME_VERSION, |ev| {
+        svc.download_model_to_cache(&model_id, BUILD_VERSION, |ev| {
             svc.publish_progress(ev.clone());
             if stream {
                 emit_stream_progress(&w_ref, &ev);
@@ -911,7 +912,7 @@ fn handle_updater_download_lexicon<W: Write + Send + 'static>(
     let w_ref = writer.clone();
     let svc = shared.updater.clone();
     let dl_res = shared.async_rt.block_on(async {
-        svc.download_lexicon_to_cache(&lexicon_id, RUNTIME_VERSION, |ev| {
+        svc.download_lexicon_to_cache(&lexicon_id, BUILD_VERSION, |ev| {
             svc.publish_progress(ev.clone());
             if stream {
                 emit_stream_progress(&w_ref, &ev);
@@ -991,7 +992,7 @@ fn handle_updater_download_rule<W: Write + Send + 'static>(
     let w_ref = writer.clone();
     let svc = shared.updater.clone();
     let dl_res = shared.async_rt.block_on(async {
-        svc.download_rule_to_cache(&rule_id, RUNTIME_VERSION, |ev| {
+        svc.download_rule_to_cache(&rule_id, BUILD_VERSION, |ev| {
             svc.publish_progress(ev.clone());
             if stream {
                 emit_stream_progress(&w_ref, &ev);

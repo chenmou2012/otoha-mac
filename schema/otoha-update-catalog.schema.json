@@ -93,6 +93,10 @@
           "pattern": "^https://",
           "maxLength": 512
         },
+        "git_commit": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{7,40}$"
+        },
         "linux_hint": { "type": ["string", "null"], "maxLength": 256 },
         "assets": {
           "type": "object",

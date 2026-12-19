@@ -244,6 +244,9 @@ pub struct AppReleaseEntry {
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub release_page_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
+    pub git_commit: Option<String>,
     #[serde(default)]
     #[cfg_attr(feature = "ts-export", ts(optional))]
     pub linux_hint: Option<String>,

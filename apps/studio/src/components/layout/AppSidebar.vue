@@ -109,7 +109,10 @@ watch(
           <div class="truncate text-[13.5px] font-semibold tracking-tight text-text">
             Otoha Studio
           </div>
-          <div class="mono-num truncate text-[10.5px] text-text-muted">
+          <div
+            class="mono-num truncate text-[10.5px] text-text-muted"
+            :title="`v${status?.runtime_version || studioVersion}`"
+          >
             v{{ status?.runtime_version || studioVersion }}
           </div>
         </div>

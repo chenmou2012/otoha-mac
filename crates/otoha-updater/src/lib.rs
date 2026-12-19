@@ -36,7 +36,7 @@ use self::{
     verify::{
         COMPILE_TIME_UPDATE_BASE_URL, TrustedKeyRing, announcement_matches,
         check_lexicon_runtime_compat, check_model_runtime_compat, check_rule_runtime_compat,
-        default_trusted_key_ring, is_allowed_url, is_newer_version,
+        default_trusted_key_ring, is_allowed_url, is_newer_version, strip_build_metadata,
         verify_catalog_envelope_with_keys, verify_file_sha256_and_size,
     },
 };
@@ -117,8 +117,16 @@ pub struct UpdaterService {
 }
 
 impl UpdaterService {
-    /// 生产环境构造：绑定共享 `ConfigStore` 与默认运行态/缓存路径。
+    /// 生产环境构造：绑定共享 `ConfigStore` 与默认运行态/缓存路径（使用 crate 基准版本号）。
     pub fn new(config_store: Arc<ConfigStore>) -> Result<Self> {
+        Self::new_with_version(config_store, env!("CARGO_PKG_VERSION").to_owned())
+    }
+
+    /// 生产环境构造（可显式传入含 `+g<hash>` 的构建版本号）。
+    pub fn new_with_version(
+        config_store: Arc<ConfigStore>,
+        app_version: String,
+    ) -> Result<Self> {
         let state_path = default_updater_state_path();
         let cache_dir = default_updates_cache_dir();
         let default_endpoint = COMPILE_TIME_UPDATE_BASE_URL
@@ -133,7 +141,7 @@ impl UpdaterService {
             config_store,
             state_path,
             cache_dir,
-            env!("CARGO_PKG_VERSION").to_owned(),
+            app_version,
             default_endpoint,
             trusted_keys,
             allow_loopback,
@@ -472,7 +480,7 @@ impl UpdaterService {
                 .unwrap_or_else(|| "<关闭态不分配 ID>".to_owned()),
             os: current_os().to_owned(),
             arch: current_arch().to_owned(),
-            app_version: self.app_version.clone(),
+            app_version: strip_build_metadata(&self.app_version).to_owned(),
             model_id: if active_model_id.trim().is_empty() {
                 "none".to_owned()
             } else {
@@ -684,7 +692,7 @@ impl UpdaterService {
                 client_id: g.state.client_id.clone().unwrap_or_default(),
                 os: current_os().to_owned(),
                 arch: current_arch().to_owned(),
-                app_version: self.app_version.clone(),
+                app_version: strip_build_metadata(&self.app_version).to_owned(),
                 model_id: if active_model_id.trim().is_empty() {
                     "none".to_owned()
                 } else {

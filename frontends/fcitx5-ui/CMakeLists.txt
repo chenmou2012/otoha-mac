@@ -19,6 +19,7 @@ find_package(PkgConfig REQUIRED)
 set(_otoha_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/OtohaCommon.cmake")
 otoha_resolve_cargo_staticlib(_otoha_ui_lib_resolved otoha-ui-renderer otoha_ui_renderer OTOHA_UI_RENDERER_LIB "${_otoha_repo_root}")
+otoha_resolve_build_version(_otoha_build_ver _otoha_git_commit "${PROJECT_VERSION}" "${_otoha_repo_root}")
 
 set(_otoha_ui_sources
     src/otoha_ui.cpp
@@ -95,7 +96,11 @@ set_target_properties(otohaui PROPERTIES
     VISIBILITY_INLINES_HIDDEN ON
 )
 target_include_directories(otohaui PRIVATE ${_otoha_ui_includes})
-target_compile_definitions(otohaui PRIVATE ${_otoha_ui_defs})
+target_compile_definitions(otohaui PRIVATE
+    ${_otoha_ui_defs}
+    OTOHA_BUILD_VERSION="${_otoha_build_ver}"
+    OTOHA_GIT_COMMIT="${_otoha_git_commit}"
+)
 target_link_libraries(otohaui PRIVATE ${_otoha_ui_libs})
 otoha_link_nlohmann_json(otohaui PRIVATE "${_otoha_repo_root}" TRUE)
 

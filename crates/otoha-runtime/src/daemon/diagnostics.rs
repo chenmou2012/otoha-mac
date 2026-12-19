@@ -5,7 +5,7 @@
 use crate::{
     daemon::state::RuntimeState,
     inference::list_models_multi,
-    model_spec::RUNTIME_VERSION,
+    BUILD_VERSION,
     stats::default_stats_path,
 };
 use serde_json::{Value, json};
@@ -119,7 +119,7 @@ pub fn build_diagnostics(shared: &RuntimeState) -> Value {
             "status": "ok",
             "detail": format!(
                 "v{} · {}运行 {} 秒 · 端点 {} · 后台更新轮询 {}",
-                RUNTIME_VERSION,
+                BUILD_VERSION,
                 if meta.ready { "在线" } else { "待机" },
                 shared.started_at.elapsed().as_secs(),
                 shared.endpoint,

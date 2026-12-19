@@ -169,6 +169,7 @@ enum BgCmd {
 /// 跨线程安全的加密诊断语料采集与后台加密落盘管理器。
 pub struct TraceRecorder {
     storage_dir: PathBuf,
+    runtime_version: String,
     state: Mutex<RecorderState>,
     bg_metrics: Arc<Mutex<BgMetrics>>,
     blocked_by_keyword_total: Arc<AtomicU64>,
@@ -181,6 +182,15 @@ pub struct TraceRecorder {
 impl TraceRecorder {
     /// 创建并启动后台加密落盘线程（即使初始关闭也仅阻塞等待消息，零 CPU/磁盘占用）。
     pub fn open(storage_dir: PathBuf, initial_cfg: &RuntimeConfig) -> Self {
+        Self::open_with_version(storage_dir, initial_cfg, RUNTIME_VERSION.to_owned())
+    }
+
+    /// 创建并启动后台加密落盘线程，并指定写入追踪环境的构建版本号。
+    pub fn open_with_version(
+        storage_dir: PathBuf,
+        initial_cfg: &RuntimeConfig,
+        runtime_version: String,
+    ) -> Self {
         let initial_recipient = Self::try_parse_recipient(&initial_cfg.trace_capture);
         let initial_keywords = prepare_blocked_keywords(&initial_cfg.trace_capture.blocked_keywords);
         let initial_active =
@@ -217,6 +227,7 @@ impl TraceRecorder {
 
         Self {
             storage_dir,
+            runtime_version,
             state: Mutex::new(RecorderState {
                 active: initial_active,
                 paused_by_privacy,
@@ -347,7 +358,7 @@ impl TraceRecorder {
         let env = TraceEnv {
             os: std::env::consts::OS.to_owned(),
             arch: std::env::consts::ARCH.to_owned(),
-            runtime_version: RUNTIME_VERSION.to_owned(),
+            runtime_version: self.runtime_version.clone(),
             model_id: meta.model_id.clone(),
             model_version: meta.model_version.clone(),
             vocabulary_version: meta.vocabulary_version.clone(),
@@ -552,7 +563,7 @@ impl TraceRecorder {
                         TraceEnv {
                             os: std::env::consts::OS.to_owned(),
                             arch: std::env::consts::ARCH.to_owned(),
-                            runtime_version: RUNTIME_VERSION.to_owned(),
+                            runtime_version: self.runtime_version.clone(),
                             model_id: meta.model_id.clone(),
                             model_version: meta.model_version.clone(),
                             vocabulary_version: meta.vocabulary_version.clone(),
