@@ -90,17 +90,17 @@ const updater = useUpdaterStore({
   refreshCore: runtime.refreshCore,
 });
 
-const STUDIO_FALLBACK_VERSION = "0.5.0-rc.2";
+const STUDIO_FALLBACK_VERSION = __APP_VERSION__;
 
 const studioVersion = computed(
   () => runtime.studioVersion.value.trim() || STUDIO_FALLBACK_VERSION,
 );
 
 const runtimeVersionLabel = computed(
-  () => runtime.status.value?.runtime_version ?? "0.5.0-rc.2",
+  () => runtime.status.value?.runtime_version ?? __APP_VERSION__,
 );
 
-/** 后台推理引擎版本与当前 Otoha Studio 版本不一致（常见于包管理器升级后未重启后台服务）。 */
+/** 后台推理引擎版本与当前 Otoha Studio 版本不一致（常见于本地手动替换二进制或升级后未重启后台服务）。 */
 const runtimeVersionMismatch = computed(() => {
   const rt = runtime.status.value?.runtime_version?.trim();
   const app = studioVersion.value;
@@ -603,7 +603,7 @@ onBeforeUnmount(() => {
                 :models="runtime.models.value"
                 :active-model-id="runtime.activeModelId.value"
                 :model-ready="runtime.modelReady.value"
-                :runtime-version="runtime.status.value?.runtime_version ?? '0.5.0-rc.2'"
+                :runtime-version="runtime.status.value?.runtime_version ?? STUDIO_FALLBACK_VERSION"
                 :config="runtime.config.value"
                 :sae-patches="runtime.saePatches.value"
                 :loading-sae-patches="runtime.loadingSaePatches.value"

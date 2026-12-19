@@ -4,16 +4,18 @@
 
 ## 架构红线
 
-1. **8-Crate 清晰分层与 6-Crate 编译期零网络审计**
+1. **10-Crate 清晰分层与 8-Crate 编译期零网络审计**
    - **`crates/otoha-rt/`（纯推理核心库）**：**零网络、零异步（`tokio`）、零 IPC、零 SQLite、零 ONNX Runtime（`ort`/`libloading`）、零 OMP v1.0**。承载纯 Rust Native SIMD SafeTensors 推理（W4A8 / W8A8）、DualEngram、可选稀疏 `JumpReLU` 特征补丁钩子（`sae_patch.rs`）、`LexiconQueryEngine`、全拼 A*、`OLP` / `ORP` 与 `OMP v2.0` 清单校验。核心代码禁止出现任何平台条件编译（`#[cfg(target_os = ...)]` 等）。
    - **`crates/otoha-session/`（纯 `std` 前端会话核心）**：**零外部 crate 依赖**（`cargo tree -p otoha-session --locked` 严格仅 1 行），通过稳定 C99 ABI（`include/otoha_session.h`）向 Fcitx5 及社区前端暴露 `SessionFsm` 与 `SessionContextStore`。
+   - **`crates/otoha-ui-renderer/`（零网络候选框光栅渲染器）**：提供纯 Rust Fluent 2 候选框布局、动效状态机与光栅化渲染（C ABI 供 `frontends/fcitx5-ui` 静态链接）。
    - **`crates/otoha-storage/`（零网络本地持久化库）**：管理主配置、`user_learning.db`（`0600`）、零明文 `stats.sqlite3`、`user_phrases.json`、纯本地 OpenPGP 加密 Trace（`pgp`）与每模型独立绑定的 SAE 补丁目录（`sae_patches/<model_id>/`）。
-   - **`crates/otoha-protocol/`（零网络 IPC 协议与共享类型单一信源）**：定义 Unix Socket NDJSON 控制面与推理面消息，通过 `--features ts-export`（`ts-rs`）生成 `apps/studio/src/types/generated.ts`（CI 强制零漂移）。
+   - **`crates/otoha-protocol/`（零网络 IPC 协议与共享类型单一信源）**：定义 Unix Socket NDJSON 控制面与推理面消息、统一错误码/校验/原子文件工具，通过 `--features ts-export`（`ts-rs`）生成 `apps/studio/src/types/generated.ts`（CI 强制零漂移）。
+   - **`crates/otoha-svc/`（零网络、零 `pgp` 服务控制库）**：承载本机 IPC 客户端、二进制路径定位、桌面通知与 Linux `systemctl --user` 生命周期托管，由 `otoha-ctl` 与 `otoha-studio` 共享。
    - **`crates/otoha-updater/`（全仓唯一含网络依赖的隔离模块）**：封装签名目录拉取、Ed25519 / OpenPGP 离线验签、SHA-256 镜像下载、Linux 便携原子槽位升级与 5 秒健康回滚，以及内置 6 小时 `If-None-Match` 周期轮询与每日至多 1 次的 opt-in 心跳（仅在用户显式同意后发起网络请求）。
    - **`crates/otoha-runtime/`（唯一常驻守护进程）**：装配 `otoha-rt` + `otoha-storage` + `otoha-updater`，通过单一 Unix Domain Socket 同时提供低延迟 IME 预测（专用隔离推理工作线程）与控制面 / 更新流服务，彻底取代旧版 `otoha-update.{service,timer}` 与 `otohactl serve-stdio`。
-   - **`crates/otoha-ctl/`（零网络薄 CLI 壳）**：直连 `otoha-runtime` Unix Socket 与 Linux `systemctl --user` 服务控制，不含 HTTP/TLS/SQLite/OpenPGP 依赖。
-   - **`apps/studio/`（零网络 Tauri + Vue 3 控制面板）**：通过 `otoha-protocol` 直连 `otoha-runtime` Unix Socket，不含直接网络/验签依赖，无 `serve-stdio` 转发层。
-   - **硬约束**：`otoha-rt`、`otoha-session`、`otoha-storage`、`otoha-protocol`、`otoha-ctl`、`otoha-studio` 共 6 个 crate 必须通过 `./tools/check-release-consistency.sh --check-zero-net` 的 `cargo tree` 零网络依赖审计。
+   - **`crates/otoha-ctl/`（零网络薄 CLI 壳与便携包安装器）**：复用 `otoha-svc` 并提供 `otohactl apply-bundle` 统一安装与原子升级路径，不含 HTTP/TLS/SQLite/OpenPGP 依赖。
+   - **`apps/studio/`（零网络、零 `pgp` Tauri + Vue 3 控制面板）**：通过 `otoha-svc` 直连 `otoha-runtime` Unix Socket，不含直接网络/验签依赖，无 `serve-stdio` 转发层。
+   - **硬约束**：`otoha-rt`、`otoha-session`、`otoha-ui-renderer`、`otoha-storage`、`otoha-protocol`、`otoha-svc`、`otoha-ctl`、`otoha-studio` 共 8 个 crate 必须通过 `./tools/check-release-consistency.sh --check-zero-net` 的 `cargo tree` 零网络依赖审计。
 
 2. **OMP v2.0 强制内置基础词库与纯原生推理**
    - 运行时仅支持 **OMP v2.0**（单文件 `weights.safetensors`，纯 Rust Native SIMD），不再加载 ONNX Runtime 或 OMP v1.0（加载旧 V1 包时返回清晰升级提示）。

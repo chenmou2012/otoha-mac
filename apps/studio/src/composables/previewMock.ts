@@ -35,7 +35,7 @@ import type {
   UpdaterStateSnapshot,
 } from "../types/updater";
 
-const PREVIEW_VERSION = "0.5.0-rc.2";
+const PREVIEW_VERSION = __APP_VERSION__;
 
 const FLYPY_KEYMAP: KeyCapMeta[] = [
   { key: "q", initial: "q", finals: ["iu"] },
@@ -642,7 +642,7 @@ const mockCatalog: CatalogPayload = {
         yanked: false,
         security_fix: false,
         notes_md: "- 新增纯 Rust Fluent 2 原生候选框插件 fcitx5-otoha-ui\n- 全新 OMP v2.0 与 OLP/ORP 扩展包管理\n- 新增单模型绑定 SAE 稀疏特征补丁",
-        release_page_url: "https://github.com/sakura-madoromi/otoha-ime/releases/tag/v0.5.0-rc.2",
+        release_page_url: `https://github.com/sakura-madoromi/otoha-ime/releases/tag/v${PREVIEW_VERSION}`,
         linux_hint: "curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh",
         assets: {},
       },

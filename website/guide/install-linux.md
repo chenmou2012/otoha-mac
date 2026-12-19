@@ -61,9 +61,9 @@ sh install.sh --offline --offline-dir /path/to/offline-bundle
 
 1. 下载对应版本便携归档 `otoha-<ver>-linux-x86_64.tar.gz` 并核验 `SHA256SUMS.txt`。
 2. 解压到版本化目录 `~/.otoha/releases/<ver>/`，原子更新 `~/.otoha/current` 及 `~/.local/bin/{otoha-runtime,otohactl,otoha-studio}` 软链。
-3. 将 Fcitx5 元数据与深浅主题写入 `~/.local/share/fcitx5/`。标准模式下仅对 `libotoha.so` 执行一次 `sudo install` 以便热重载；`--no-sudo` 模式将插件留在 `~/.otoha/fcitx5/` 并写入 `~/.config/environment.d/60-otoha-fcitx5.conf`（注销重登一次生效）。
-4. 校验并预解包内置基础 `.omp` 模型至 `~/.otoha/models/`。
-5. 注册并启动用户级 `systemd` 单守护进程（`otoha-worker.service`），并自动清理旧版本残留的 `otoha-update.timer`；非离线模式下在后台触发一次更新检查，若有更新的签名模型则自动拉取至 `~/.local/share/otoha/models/` 并热切换。
+3. 将 Fcitx5 元数据与深浅主题写入 `~/.local/share/fcitx5/`。标准模式下通过单次授权把 `libotoha.so` 与 `libotohaui.so` 安装到系统插件目录以便 Fcitx5 直接热重载；`--no-sudo` 模式将插件留在 `~/.otoha/fcitx5/` 并写入 `~/.config/environment.d/60-otoha-fcitx5.conf`（注销重登一次生效）。
+4. 校验并预解包内置基础 `.omp` 模型至 `~/.otoha/models/`，同步安装默认 OLP 词库组合。
+5. 注册并启动用户级 `systemd` 单守护进程（`otoha-worker.service`），并自动清理旧版本残留的 `otoha-update.timer`；全部安装与升级动作统一由随包附带的 `otohactl apply-bundle` 执行，与后续应用内原子升级共用同一套路径。
 
 ## 3. 在 Fcitx5 中启用并验证
 
@@ -98,9 +98,13 @@ otohactl doctor
 otohactl update download-app <版本号> && otohactl update apply
 ```
 
-若新版 `libotoha.so` 与本机一致或采用 `--no-sudo` 安装，全程免密码静默原子切换；仅在系统插件目录中的 `libotoha.so` 发生变更时才通过 Polkit（`pkexec`）或 `sudo` 授权更新单个插件文件。重启后若健康检查失败，自动回滚到上一版本槽位。
+若新版 `libotoha.so` 与 `libotohaui.so` 均未变化，或采用 `--no-sudo` 安装，全程免密码静默原子切换；仅在系统插件目录中的 `.so` 发生哈希变更时，才通过单次 Polkit（`pkexec`）或 `sudo` 授权批量更新插件文件。重启后若健康检查失败，自动回滚到上一版本槽位。
 
 也可以随时重新执行 `install.sh` 覆盖升级（检测到已有模型时自动跳过重复下载）。
+
+::: info 从源码自编译部署时的安全阀说明
+官方仅维护基于 `$OTOHA_HOME`（默认 `~/.otoha`）的便携安装与原子升级流程。如果本机是从源码编译安装到自定义或系统目录（缺少 `$OTOHA_HOME/install-manifest.json`，或当前运行的 `otoha-runtime` 不位于 `$OTOHA_HOME` 内），应用本体自动升级安全阀会自动禁用覆写，避免误改动你自行构建的二进制文件；模型、词库包与规则包热更新不受影响。
+:::
 
 ### 卸载
 

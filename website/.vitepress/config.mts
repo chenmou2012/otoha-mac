@@ -4,14 +4,16 @@
  */
 
 import { defineConfig } from "vitepress";
+import sitePkg from "../package.json";
 
 const SITE_URL = "https://otoha.madoromi.dev";
 const GITHUB_URL = "https://github.com/sakura-madoromi/otoha-ime";
+const APP_VERSION = sitePkg.version;
 
 export default defineConfig({
   title: "Otoha 音羽输入法",
   description:
-    "为 Linux（Fcitx5）打造的本地上下文感知中文神经整句输入法：纯 Rust Native SIMD 推理、6-Crate 编译期零网络审计、OMP v2 + OLP + ORP 模块化生态与 AI Agent / SAE 模型定制。",
+    "为 Linux（Fcitx5）打造的本地上下文感知中文神经整句输入法：纯 Rust Native SIMD 推理、8-Crate 编译期零网络审计、OMP v2 + OLP + ORP 模块化生态与 AI Agent / SAE 模型定制。",
   lang: "zh-CN",
   cleanUrls: true,
   lastUpdated: true,
@@ -68,15 +70,15 @@ export default defineConfig({
       { text: "模型与评测", link: "/models/benchmarks", activeMatch: "^/models/" },
       { text: "开发者", link: "/spec/architecture", activeMatch: "^/(spec|security)/" },
       {
-        text: "v0.5.0-rc.2",
+        text: `v${APP_VERSION}`,
         items: [
           {
             text: "更新日志（Changelog）",
             link: "/changelog",
           },
           {
-            text: "GitHub Release v0.5.0-rc.2",
-            link: `${GITHUB_URL}/releases/tag/v0.5.0-rc.2`,
+            text: `GitHub Release v${APP_VERSION}`,
+            link: `${GITHUB_URL}/releases/tag/v${APP_VERSION}`,
           },
           {
             text: "线上签名更新目录",
@@ -185,7 +187,21 @@ export default defineConfig({
     },
 
     editLink: {
-      pattern: `${GITHUB_URL}/edit/main/website/:path`,
+      // VitePress 会通过函数源码序列化到客户端/SSR 运行，因此映射表与仓库地址必须内联在函数体内。
+      pattern: ({ filePath }) => {
+        const syncedSources: Record<string, string> = {
+          "spec/architecture.md": "docs/ARCHITECTURE.md",
+          "spec/omp-v2.md": "docs/MODEL_STANDARD_V2.md",
+          "spec/olp-v1.md": "docs/LEXICON_STANDARD_V1.md",
+          "spec/orp-v1.md": "docs/RULE_STANDARD_V1.md",
+          "spec/omp-v1.md": "docs/MODEL_STANDARD.md",
+          "spec/update-protocol.md": "docs/UPDATE_PROTOCOL.md",
+          "spec/contributing.md": "CONTRIBUTING.md",
+          "security/policy.md": "SECURITY.md",
+        };
+        const repoPath = syncedSources[filePath] ?? `website/${filePath}`;
+        return `https://github.com/sakura-madoromi/otoha-ime/edit/main/${repoPath}`;
+      },
       text: "在 GitHub 上改进此页",
     },
 
@@ -249,7 +265,7 @@ export default defineConfig({
 
     footer: {
       message:
-        "代码遵循 GPL-3.0-or-later，神经网络权重与 SAE 特征包遵循 Apache-2.0 · Linux Fcitx5 专注维护 · 6-Crate 编译期零网络审计",
+        "代码遵循 GPL-3.0-or-later，神经网络权重与 SAE 特征包遵循 Apache-2.0 · Linux Fcitx5 专注维护 · 8-Crate 编译期零网络审计",
       copyright: "Otoha 音羽输入法开源项目",
     },
   },

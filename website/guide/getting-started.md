@@ -13,7 +13,7 @@ Otoha（音羽）是一款本地运行的上下文感知中文神经整句输入
 
 - **Linux（Tier 1）**：任意 64 位 `x86_64` 发行版，已安装 Fcitx5 5.1+（Wayland 与 X11 均支持）。便携脚本覆盖 Ubuntu 24.04+、Debian 13+、Fedora 40+、Arch Linux / Manjaro、openSUSE，并支持不可变系统（Silverblue / Bazzite / SteamOS / NixOS）的无 root 安装。
 - **Windows（Tier 2）**：Windows 10 / 11（64 位 `x86_64`），使用独立 COM 标识与注册表路径，可与官方小狼毫同时安装。
-- **硬件**：任意 64 位桌面 CPU，无需独显。端侧 W4 模型包约 30 MiB，常驻内存约 64–71 MiB。
+- **硬件**：任意 64 位桌面 CPU，无需独显。默认推荐的 `Otoha V2 Flash 1217`（`W4Dec+I8`）模型包约 `55 MiB`，常驻峰值内存约 `110 MiB`（`W4+I4` 极简档约 `36 MiB`）。
 
 ## 2. 安装并启用输入法
 
@@ -55,7 +55,7 @@ otohactl doctor
 
 - 切换全拼、7 套内置双拼（含小鹤、自然码、微软等）或自定义双拼键位；
 - 在线下载或离线导入 `.omp` 模型包、`.olp` 扩展词库与 `.orp` 规则包，校验后即时热切换；
-- 调整候选数、横竖排、标点顶屏、`Tab` 整句轮换与无痕隐私模式（ZDR）。
+- 调整候选数、Fluent 2 流畅动效候选框字号与主题、标点顶屏、`Tab` 整句轮换与无痕隐私模式（ZDR）。
 
 <figure class="otoha-doc-figure">
   <img src="/assets/screenshots/studio-models.png" alt="Otoha Studio 推理引擎界面：官方模型库与已安装模型列表" />
@@ -70,11 +70,11 @@ otohactl doctor
 
 | 组件 | 职责 | 联网行为 |
 | :--- | :--- | :---: |
-| 原生前端（`fcitx5-otoha` / Weasel TSF） | 接收按键、读取光标左侧前文、绘制候选窗与上屏 | 不联网 |
-| 共享会话库（`otoha-session`） | 纯 `std` 会话状态机、双源前文仲裁与过期清零 | 不联网 |
-| 推理守护进程（`otoha-runtime`） | 纯 Rust SIMD 运行 `.omp` / `.olp` / `.orp` 与私有习惯库 | 不联网 |
-| 统一控制面（`otohactl`） | 服务托管、包管理、签名目录校验与可选更新 | 默认离线，经授权后按需联网 |
-| 图形面板（`Otoha Studio`） | 本地可视化配置与统计，全部操作委托本机 `otohactl` | 不直接联网 |
+| 原生前端（`fcitx5-otoha` / `fcitx5-otoha-ui`） | 接收按键、读取光标左侧前文、渲染 Fluent 2 候选框与上屏 | 不联网（编译期零网络） |
+| 共享核心库（`otoha-session` / `otoha-rt` / `otoha-storage` / `otoha-ui-renderer`） | 纯 `std` 会话状态机、纯 Rust SIMD 推理引擎、私有习惯库与渲染器 | 不联网（编译期零网络） |
+| 统一守护进程（`otoha-runtime`） | 装配纯离线 `otoha-rt` / `otoha-storage` 与独立隔离的 `otoha-updater` | 推理与存储零网络；仅 `otoha-updater` 经授权后按需联网 |
+| 控制面与服务库（`otohactl` / `otoha-svc`） | 服务托管、便携包原子安装/升级（`apply-bundle`）与本机 IPC 命令行 | 不联网（编译期零网络） |
+| 图形面板（`Otoha Studio`） | 本地可视化配置与统计，通过 `otoha-svc` 直连本机 `otoha-runtime` IPC | 不联网（编译期零网络） |
 
 ## 下一步
 

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '构建版本号（如 v0.5.0-rc.1）'
+        description: '构建版本号（如 v0.5.0-rc.2）'
         required: true
         default: 'v0.5.0-rc.2'
       publish_release:
@@ -128,10 +128,8 @@ jobs:
           cp frontends/fcitx5/build/libotoha.so "$STAGE/lib/fcitx5/libotoha.so"
           cp frontends/fcitx5/otoha-addon.conf "$STAGE/share/fcitx5/addon/otoha.conf"
           cp frontends/fcitx5/otoha-im.conf "$STAGE/share/fcitx5/inputmethod/otoha.conf"
-          if [[ -f frontends/fcitx5-ui/build/libotohaui.so ]]; then
-            cp frontends/fcitx5-ui/build/libotohaui.so "$STAGE/lib/fcitx5/libotohaui.so"
-            cp frontends/fcitx5-ui/otohaui-addon.conf "$STAGE/share/fcitx5/addon/otohaui.conf"
-          fi
+          cp frontends/fcitx5-ui/build/libotohaui.so "$STAGE/lib/fcitx5/libotohaui.so"
+          cp frontends/fcitx5-ui/otohaui-addon.conf "$STAGE/share/fcitx5/addon/otohaui.conf"
           for theme_dir in packaging/fcitx5-themes/otoha-light packaging/fcitx5-themes/otoha-dark; do
             if [[ -d "$theme_dir" ]]; then
               cp -r "$theme_dir" "$STAGE/share/fcitx5/themes/"
@@ -144,18 +142,8 @@ jobs:
           elif [[ -f website/public/favicon.svg ]]; then
             cp website/public/favicon.svg "$STAGE/share/icons/hicolor/scalable/apps/otoha-studio.svg"
           fi
-          cat >"$STAGE/share/applications/otoha-studio.desktop" <<'EOF'
-          [Desktop Entry]
-          Type=Application
-          Name=Otoha Studio
-          GenericName=Otoha 音羽输入法控制面板
-          Exec=otoha-studio
-          Icon=otoha-studio
-          Categories=Settings;Utility;
-          Terminal=false
-          EOF
-          sed -i 's/^          //' "$STAGE/share/applications/otoha-studio.desktop"
-          chmod 755 "$STAGE/bin/otoha-runtime" "$STAGE/bin/otohactl" "$STAGE/bin/otoha-studio" "$STAGE/lib/fcitx5/libotoha.so"
+          sed 's|^Exec=.*|Exec=otoha-studio|' apps/studio/otoha-studio.desktop > "$STAGE/share/applications/otoha-studio.desktop"
+          chmod 755 "$STAGE/bin/otoha-runtime" "$STAGE/bin/otohactl" "$STAGE/bin/otoha-studio" "$STAGE/lib/fcitx5/libotoha.so" "$STAGE/lib/fcitx5/libotohaui.so"
           mkdir -p packaging/dist
           tar -czf "packaging/dist/otoha-${VER}-linux-x86_64.tar.gz" -C "$RUNNER_TEMP" "otoha-${VER}-linux-x86_64"
       - uses: actions/upload-artifact@v4

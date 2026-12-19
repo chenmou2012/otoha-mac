@@ -123,7 +123,7 @@ export async function verifyEd25519Signature(
 }
 
 /** 计算目录信封的强 ETag（用于 GET /v1/catalog 边缘条件缓存）。 */
-export async function computeWeakEtag(seq: number, signature: string): Promise<string> {
+export async function computeEtag(seq: number, signature: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     TEXT_ENCODER.encode(`${seq}:${signature}`),

@@ -29,14 +29,14 @@ body:
     attributes:
       label: 受影响组件
       options:
-        - fcitx5-otoha（Linux 原生插件）
-        - Windows 前端（Otoha over Rime + Weasel）
-        - macOS 原生输入法（Otoha.app）
-        - otoha-runtime（本地推理与守护进程）
-        - otoha-ctl / otohactl（统一控制面、服务托管与签名更新）
-        - otoha-studio（按需启动的图形控制面板）
-        - 安装包 / AUR / 构建脚本
-        - OMP 模型包导入或校验
+        - fcitx5-otoha（Linux 原生输入法插件）
+        - fcitx5-otoha-ui（Linux Fluent 2 候选框插件）
+        - otoha-runtime（统一守护进程与原生 SIMD 推理）
+        - otoha-ctl / otohactl（命令行壳与 apply-bundle 原子升级）
+        - otoha-studio（桌面图形控制面板）
+        - Linux 便携安装脚本（install.sh）或构建脚本
+        - OMP v2.0 / OLP / ORP / SAE 补丁导入或校验
+        - 社区维护归档前端（Windows / macOS）
     validations:
       required: true
 
@@ -45,7 +45,7 @@ body:
     attributes:
       label: Otoha 版本与模型包 ID
       description: 可在 Otoha Studio「诊断」页或执行 `otohactl status` 查看
-      placeholder: 例如：otoha 0.4.1 / otoha-20261202y
+      placeholder: 例如：otoha 0.5.0-rc.2 / otoha-v2-flash-1217-w4dec-i8
     validations:
       required: true
 

@@ -39,7 +39,7 @@ Otoha 在本机 CPU 上通过纯 Rust Native SIMD 引擎直接运行上下文感
 - **模块化三包生态 + AI Agent / SAE 模型定制**：
   - 神经模型遵循 [`OMP v2.0`](docs/MODEL_STANDARD_V2.md)（单文件 `weights.safetensors` + 强制内嵌基础词库 `lexicon.olex`），支持按需叠加 [`OLP v1.0`](docs/LEXICON_STANDARD_V1.md) 独立领域词库与 [`ORP v1.0`](docs/RULE_STANDARD_V1.md) Rhai 沙箱规则包；
   - 随官方权重同步公开 **BatchTopK SAE 特征包** 与 [`skills/otoha-sae-customizer/SKILL.md`](skills/otoha-sae-customizer/SKILL.md)，让你的 Coding Agent 在纯 CPU 上几分钟内编译几十 KB 的 **稀疏 `JumpReLU` 特征补丁**（`< 0.02 ms` 端侧开销，按模型绑定热挂载，未命中语境零扰动）。详见 [用 AI Agent + SAE 定制你的模型](https://otoha.madoromi.dev/models/sae-customization)。
-- **6-Crate 编译期零网络审计与严格无痕隐私模式（ZDR）**：推理核心 `otoha-rt`、会话核心 `otoha-session`、本地持久化 `otoha-storage`、IPC 协议 `otoha-protocol`、命令行壳 `otoha-ctl` 与图形面板 `otoha-studio` 均经 CI `cargo tree` 强制审计零网络依赖；全仓仅独立隔离库 `otoha-updater` 承载可选联网更新（默认须用户显式同意后启用，永不接触输入流与习惯库）。本地习惯学习独立隔离于 `user_learning.db`（`0600`），日志与 `stats.sqlite3` 零明文；开启隐私模式（ZDR）后完全不读不写学习库与统计并清零前文缓存。细节见 [SECURITY.md](SECURITY.md) 与 [docs/UPDATE_PROTOCOL.md](docs/UPDATE_PROTOCOL.md)。
+- **8-Crate 编译期零网络审计与严格无痕隐私模式（ZDR）**：推理核心 `otoha-rt`、会话核心 `otoha-session`、候选框渲染器 `otoha-ui-renderer`、本地持久化 `otoha-storage`、IPC 协议 `otoha-protocol`、服务控制库 `otoha-svc`、命令行壳 `otoha-ctl` 与图形面板 `otoha-studio` 均经 CI `cargo tree` 强制审计零网络依赖；全仓仅独立隔离库 `otoha-updater` 承载可选联网更新（默认须用户显式同意后启用，永不接触输入流与习惯库）。本地习惯学习独立隔离于 `user_learning.db`（`0600`），日志与 `stats.sqlite3` 零明文；开启隐私模式（ZDR）后完全不读不写学习库与统计并清零前文缓存。细节见 [SECURITY.md](SECURITY.md) 与 [docs/UPDATE_PROTOCOL.md](docs/UPDATE_PROTOCOL.md)。
 
 <p align="center">
   <img src="docs/assets/screenshots/studio-models.png" alt="Otoha Studio 推理引擎界面实拍" width="820" />
@@ -79,17 +79,20 @@ otohactl model patch import ./my-fix.sae_patch.safetensors
 ## 本地构建与测试
 
 <details>
-<summary>展开查看本地构建、测试与 6-Crate 零网络审计命令</summary>
+<summary>展开查看本地构建、测试与 8-Crate 零网络审计命令</summary>
 
 ```bash
-# Rust 全工作区测试、严格 Clippy 与 6-Crate 零网络审计
+# Rust 全工作区测试、严格 Clippy 与 8-Crate 零网络审计
 cargo test --workspace --locked
 cargo clippy --workspace --locked --all-targets -- -D warnings
 ./tools/check-release-consistency.sh --check-zero-net
 
-# Linux 原生 Fcitx5 插件编译与集成测试
+# Linux 原生 Fcitx5 插件与 Fluent 2 候选框编译及集成测试
+cargo build --release --locked -p otoha-session -p otoha-ui-renderer
 cmake -S frontends/fcitx5 -B frontends/fcitx5/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON
 cmake --build frontends/fcitx5/build && ctest --test-dir frontends/fcitx5/build --output-on-failure
+cmake -S frontends/fcitx5-ui -B frontends/fcitx5-ui/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON
+cmake --build frontends/fcitx5-ui/build && ctest --test-dir frontends/fcitx5-ui/build --output-on-failure
 
 # Otoha Studio 前端检查与构建
 (cd apps/studio && pnpm install --frozen-lockfile && pnpm typecheck && pnpm build)

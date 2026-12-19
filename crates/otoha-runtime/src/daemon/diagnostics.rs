@@ -107,7 +107,7 @@ pub fn build_diagnostics(shared: &RuntimeState) -> Value {
         ),
         None => (
             "error",
-            "模型已激活但未加载内嵌 OLEX v1 词库".to_owned(),
+            "模型已激活但未加载内嵌 OLEX 基础词库".to_owned(),
             "请重新校验或重新导入当前 .omp 模型包",
         ),
     };
@@ -136,7 +136,7 @@ pub fn build_diagnostics(shared: &RuntimeState) -> Value {
         }),
         json!({
             "id": "lexicon",
-            "title": "内嵌 OLEX v1 基础词库",
+            "title": "内嵌 OLEX 基础词库",
             "status": lex_status,
             "detail": lex_detail,
             "hint": lex_hint

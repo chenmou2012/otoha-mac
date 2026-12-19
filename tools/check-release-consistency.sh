@@ -79,38 +79,12 @@ def extract_regex(rel: str, pattern: str, label: str) -> str:
     return m.group(1).strip()
 
 
-# 1. 收集活跃组件软件版本号声明（Linux Fcitx5 + 8 Rust Crates + Studio + Update-Server + Website）
+# 1. 收集活跃组件软件版本号声明（Cargo Workspace 单源 + Linux Fcitx5 + Studio + Update-Server + Website）
+workspace_ver = extract_regex(
+    "Cargo.toml", r'(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"', "workspace.package.version"
+)
 versions: dict[str, str] = {
-    "crates/otoha-rt/Cargo.toml": extract_regex(
-        "crates/otoha-rt/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-session/Cargo.toml": extract_regex(
-        "crates/otoha-session/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-ui-renderer/Cargo.toml": extract_regex(
-        "crates/otoha-ui-renderer/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-storage/Cargo.toml": extract_regex(
-        "crates/otoha-storage/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-protocol/Cargo.toml": extract_regex(
-        "crates/otoha-protocol/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-updater/Cargo.toml": extract_regex(
-        "crates/otoha-updater/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-runtime/Cargo.toml": extract_regex(
-        "crates/otoha-runtime/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-svc/Cargo.toml": extract_regex(
-        "crates/otoha-svc/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "crates/otoha-ctl/Cargo.toml": extract_regex(
-        "crates/otoha-ctl/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
-    "apps/studio/src-tauri/Cargo.toml": extract_regex(
-        "apps/studio/src-tauri/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
-    ),
+    "Cargo.toml [workspace.package]": workspace_ver,
     "frontends/fcitx5/CMakeLists.txt": extract_regex(
         "frontends/fcitx5/CMakeLists.txt", r"project\(fcitx5-otoha\s+VERSION\s+([^\s\)]+)", "CMake VERSION"
     ),
@@ -132,33 +106,36 @@ versions: dict[str, str] = {
     ".github/workflows/release.yml": extract_regex(
         ".github/workflows/release.yml", r"default:\s*['\"]v([^'\"]+)['\"]", "release.yml default version"
     ),
-    "website/.vitepress/config.mts (nav label)": extract_regex(
-        "website/.vitepress/config.mts", r'text:\s*"v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"', "nav vX.Y.Z"
-    ),
-    "website/.vitepress/config.mts (release tag)": extract_regex(
-        "website/.vitepress/config.mts", r"releases/tag/v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)", "release tag vX.Y.Z"
-    ),
-    "apps/studio/src/App.vue (prop fallback)": extract_regex(
-        "apps/studio/src/App.vue",
-        r"runtime_version\s*\?\?\s*'([^']+)'",
-        "App.vue prop fallback",
-    ),
-    "apps/studio/src/App.vue (status fallback)": extract_regex(
-        "apps/studio/src/App.vue",
-        r'runtime_version\s*\?\?\s*"([^"]+)"',
-        "App.vue status fallback",
-    ),
-    "apps/studio/src/views/ModelsView.vue": extract_regex(
-        "apps/studio/src/views/ModelsView.vue",
-        r'app_version\s*\|\|\s*"([^"]+)"',
-        "ModelsView fallback",
-    ),
-    "apps/studio/src/components/ui/ConsentDialog.vue": extract_regex(
-        "apps/studio/src/components/ui/ConsentDialog.vue",
-        r'"app_version":\s*"([^"]+)"',
-        "ConsentDialog app_version",
-    ),
 }
+
+# 确认全部 10 个 Rust 工作区 crate 均继承 version.workspace = true（避免各 crate 独立漂移）
+for crate_toml in [
+    "crates/otoha-rt/Cargo.toml",
+    "crates/otoha-session/Cargo.toml",
+    "crates/otoha-ui-renderer/Cargo.toml",
+    "crates/otoha-storage/Cargo.toml",
+    "crates/otoha-protocol/Cargo.toml",
+    "crates/otoha-updater/Cargo.toml",
+    "crates/otoha-runtime/Cargo.toml",
+    "crates/otoha-svc/Cargo.toml",
+    "crates/otoha-ctl/Cargo.toml",
+    "apps/studio/src-tauri/Cargo.toml",
+]:
+    txt = read_text(crate_toml)
+    if txt and not re.search(r"^version\.workspace\s*=\s*true\b", txt, re.MULTILINE):
+        errors.append(f"{crate_toml} 未设置 version.workspace = true（应从根 Cargo.toml 继承版本号）")
+
+# 确认 Studio 前端与 VitePress 均动态引用 package.json 版本（而非硬编码旧版本号）
+for rel, needle, desc in [
+    ("apps/studio/vite.config.ts", "__APP_VERSION__", "Vite __APP_VERSION__ 注入"),
+    ("apps/studio/src/App.vue", "__APP_VERSION__", "App.vue 动态版本引用"),
+    ("apps/studio/src/views/ModelsView.vue", "__APP_VERSION__", "ModelsView 动态版本引用"),
+    ("apps/studio/src/components/ui/ConsentDialog.vue", "__APP_VERSION__", "ConsentDialog 动态版本引用"),
+    ("website/.vitepress/config.mts", "APP_VERSION", "VitePress 动态版本引用"),
+]:
+    txt = read_text(rel)
+    if txt and needle not in txt:
+        errors.append(f"{rel} 缺少 {desc}（{needle}）")
 
 for json_rel, key_path in [
     ("apps/studio/package.json", ("version",)),
@@ -176,7 +153,7 @@ for json_rel, key_path in [
         except Exception as exc:
             errors.append(f"{json_rel} 解析版本号失败：{exc}")
 
-canonical = expected_arg or versions.get("crates/otoha-runtime/Cargo.toml", "")
+canonical = expected_arg or versions.get("Cargo.toml [workspace.package]", "")
 if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", canonical):
     errors.append(f"基准版本号非法：{canonical!r}")
 canonical_numeric = canonical.split("-", 1)[0]

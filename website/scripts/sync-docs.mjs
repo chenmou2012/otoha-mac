@@ -63,12 +63,22 @@ function syncAssets() {
     }
   }
 
-  // 同时复制浏览器标签页图标 favicon
+  // 同时复制浏览器标签页图标 favicon 与官方 Linux 便携安装脚本（tools/install.sh -> website/public/install.sh）
   const faviconSrc = path.join(srcDir, "otoha-logo.svg");
   const faviconDst = path.join(websiteRoot, "public", "favicon.svg");
   const favBuf = fs.readFileSync(faviconSrc);
   if (!fs.existsSync(faviconDst) || !fs.readFileSync(faviconDst).equals(favBuf)) {
     fs.writeFileSync(faviconDst, favBuf);
+  }
+
+  const installSrc = path.join(repoRoot, "tools", "install.sh");
+  const installDst = path.join(websiteRoot, "public", "install.sh");
+  if (!fs.existsSync(installSrc)) {
+    throw new Error(`缺少必需安装脚本：${installSrc}`);
+  }
+  const installBuf = fs.readFileSync(installSrc);
+  if (!fs.existsSync(installDst) || !fs.readFileSync(installDst).equals(installBuf)) {
+    fs.writeFileSync(installDst, installBuf);
   }
 }
 
@@ -103,6 +113,19 @@ function rewriteRepoLinks(markdown) {
     .replaceAll("(./MODEL_STANDARD_V2.md)", "(/spec/omp-v2)")
     .replaceAll("(./LEXICON_STANDARD_V1.md)", "(/spec/olp-v1)")
     .replaceAll("(./RULE_STANDARD_V1.md)", "(/spec/orp-v1)")
+    .replaceAll("(docs/MODEL_STANDARD.md)", "(/spec/omp-v1)")
+    .replaceAll("(docs/MODEL_STANDARD_V2.md)", "(/spec/omp-v2)")
+    .replaceAll("(docs/LEXICON_STANDARD_V1.md)", "(/spec/olp-v1)")
+    .replaceAll("(docs/RULE_STANDARD_V1.md)", "(/spec/orp-v1)")
+    .replaceAll("(docs/ARCHITECTURE.md)", "(/spec/architecture)")
+    .replaceAll("(schema/otoha-model-manifest-v2.schema.json)", `(${GITHUB_REPO}/blob/main/schema/otoha-model-manifest-v2.schema.json)`)
+    .replaceAll("(schema/otoha-model-manifest.schema.json)", `(${GITHUB_REPO}/blob/main/schema/otoha-model-manifest.schema.json)`)
+    .replaceAll("(CODE_OF_CONDUCT.md)", `(${GITHUB_REPO}/blob/main/CODE_OF_CONDUCT.md)`)
+    .replaceAll("(AGENTS.md)", `(${GITHUB_REPO}/blob/main/AGENTS.md)`)
+    .replaceAll("(.github/workflows/ci.yml)", `(${GITHUB_REPO}/blob/main/.github/workflows/ci.yml)`)
+    .replaceAll("(.github/PULL_REQUEST_TEMPLATE.md)", `(${GITHUB_REPO}/blob/main/.github/PULL_REQUEST_TEMPLATE.md)`)
+    .replaceAll("(frontends/windows-weasel/README-windows.md)", `(${GITHUB_REPO}/blob/main/frontends/windows-weasel/README-windows.md)`)
+    .replaceAll("(packaging/licenses/LICENSE-APACHE-2.0.txt)", `(${GITHUB_REPO}/blob/main/packaging/licenses/LICENSE-APACHE-2.0.txt)`)
     .replaceAll(
       "(./FRONTEND_SESSION_FSM.md)",
       `(${GITHUB_REPO}/blob/main/docs/FRONTEND_SESSION_FSM.md)`,
@@ -184,6 +207,18 @@ const SYNCED_DOCS = [
     sourceLabel: "docs/UPDATE_PROTOCOL.md",
     extraIntro:
       `> 本文与仓库 [\`docs/UPDATE_PROTOCOL.md\`](${GITHUB_REPO}/blob/main/docs/UPDATE_PROTOCOL.md) 单源同步。配套 JSON Schema 见 [\`schema/otoha-update-catalog.schema.json\`](${GITHUB_REPO}/blob/main/schema/otoha-update-catalog.schema.json)。`,
+  },
+  {
+    src: path.join(repoRoot, "CONTRIBUTING.md"),
+    dst: path.join(websiteRoot, "spec", "contributing.md"),
+    frontmatter: {
+      title: "参与贡献与工程约定",
+      description:
+        "Otoha 音羽输入法的工程边界、8-Crate 零网络依赖红线、本地提交前自检命令与贡献许可说明。",
+    },
+    sourceLabel: "CONTRIBUTING.md",
+    extraIntro:
+      `> 本文与仓库根目录 [\`CONTRIBUTING.md\`](${GITHUB_REPO}/blob/main/CONTRIBUTING.md) 单源同步。`,
   },
   {
     src: path.join(repoRoot, "SECURITY.md"),

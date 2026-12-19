@@ -3,7 +3,7 @@
 本项目采用 **代码与神经网络权重分离授权** 的开源策略：
 
 1. **输入法产品源代码与衍生词库产物**：遵循 **GNU General Public License v3.0 或更高版本（`GPL-3.0-or-later`）**，完整协议全文见仓库根目录 [`LICENSE`](LICENSE)。
-2. **神经网络模型权重**：遵循 **Apache License 2.0（`Apache-2.0`）**，完整协议全文见 [`packaging/licenses/LICENSE-APACHE-2.0.txt`](packaging/licenses/LICENSE-APACHE-2.0.txt)，覆盖公开发布的 PyTorch 训练检查点（`.pt`）以及 ONNX / OMP v1.0 导出神经权重部件（`encoder.onnx`、`decoder.onnx`、`lm_head.bin` 及配套词表/音节约束元数据）。
+2. **神经网络模型权重与官方 SAE 特征包**：遵循 **Apache License 2.0（`Apache-2.0`）**，完整协议全文见 [`packaging/licenses/LICENSE-APACHE-2.0.txt`](packaging/licenses/LICENSE-APACHE-2.0.txt)，覆盖公开发布的 PyTorch 训练检查点（`.pt`）、官方 BatchTopK SAE 特征包以及 OMP v2.0 导出神经权重部件（`weights.safetensors` 及配套词表/音节约束元数据）。
 
 ---
 
@@ -11,10 +11,10 @@
 
 | 路径 / 产物 | 许可证 | 说明 |
 | :--- | :---: | :--- |
-| `crates/`、`frontends/`、`apps/studio/`、`services/`、`tools/`、`packaging/`、`docs/`、`schema/`、`website/` | `GPL-3.0-or-later` | Otoha 跨平台 Rust 推理与编排引擎、共享协议、Vue 3 + Tauri 2 控制面板、三端原生输入法前端与 C++ 共享层、更新服务、OLEX v1 离线词库与 OMP 打包工具、OMP 规范文档及发行打包脚本 |
-| 神经网络模型权重部件（`encoder.onnx`、`decoder.onnx`、`lm_head.bin` 及上游 `.pt` 检查点） | `Apache-2.0` | 由独立训练仓库产出并公开发布的神经拼音转汉字模型权重；允许第三方开源或闭源项目按 `Apache-2.0` 独立集成与商用 |
-| `lexicon.olex`（内嵌于官方 `.omp` 的 `OLEX v1` 词库） | `GPL-3.0-or-later` | 基于 `rime-ice` 词频数据离线编译生成的单一内存词库文件，随官方一体化 `.omp` 分发，运行时不依赖外部 YAML 或 Lua 脚本 |
-| 官方一体化 `.omp` 模型包（如 `otoha-*.omp`） | `Apache-2.0 AND GPL-3.0-or-later` | 同包携带 `Apache-2.0` 神经权重部件与 `GPL-3.0-or-later` 内嵌词库 `lexicon.olex`，归档内分别附带 `LICENSE-NEURAL.txt` 与 `LICENSE-LEXICON.txt` |
+| `crates/`、`frontends/`、`apps/studio/`、`services/`、`tools/`、`packaging/`、`docs/`、`schema/`、`website/` | `GPL-3.0-or-later` | Otoha 纯 Rust Native SIMD 推理与编排引擎、共享协议与服务层、Fluent 2 候选框渲染器、Vue 3 + Tauri 2 控制面板、原生输入法前端与 C++ 共享层、更新服务、OLEX 离线词库与 OMP/OLP/ORP 打包工具、规范文档及发行脚本 |
+| 神经网络模型权重与官方 SAE 特征包（`weights.safetensors` 及上游 `.pt` / SAE 检查点） | `Apache-2.0` | 由独立训练仓库产出并公开发布的神经拼音转汉字模型权重与 SAE 特征包；允许第三方开源或闭源项目按 `Apache-2.0` 独立集成与商用 |
+| `lexicon.olex`（内嵌于官方 `.omp` 的基础词库与独立 `.olp` 词库包） | `GPL-3.0-or-later` | 基于 `rime-ice` 词频数据离线编译生成的单一内存/分页词库文件，运行时不依赖外部 YAML 或 Lua 脚本 |
+| 官方一体化 OMP v2.0 `.omp` 模型包（如 `otoha-v2-*.omp`） | `Apache-2.0 AND GPL-3.0-or-later` | 同包携带 `Apache-2.0` 神经权重 `weights.safetensors` 与 `GPL-3.0-or-later` 内嵌基础词库 `lexicon.olex`，归档内分别附带 `LICENSE-NEURAL.txt` 与 `LICENSE-LEXICON.txt` |
 
 ---
 
@@ -25,7 +25,7 @@
 若第三方开源或商业项目希望仅在 **`Apache-2.0`** 下使用 Otoha 神经网络模型（避免引入 GPL 组件）：
 
 1. 可直接下载官方 GitHub Releases 或 Hugging Face 同步发布的纯 `Apache-2.0` 神经权重包（不含 `lexicon.olex`）；或
-2. 按 `Apache-2.0` 从官方 `.omp` 归档中独立提取神经三部件（`encoder.onnx`、`decoder.onnx`、`lm_head.bin`）及 `manifest.json` 中的词表、音节表与合法字约束，剥离 `lexicon.olex`，并搭配自有非 GPL 词库与独立推理代码运行。
+2. 按 `Apache-2.0` 从官方 `.omp` 归档中独立提取 `weights.safetensors` 及 `manifest.json` 中的词表、音节表与合法字约束，剥离 `lexicon.olex`，并搭配自有非 GPL 词库与独立推理代码运行。
 
 ---
 
@@ -35,7 +35,6 @@
 - **`librime`**（Rime Input Method Engine）：`BSD-3-Clause`。Windows 独立方案 `otoha.schema.yaml` 仅引用 `librime` 内置处理器（`ascii_composer`、`punctuator`、`key_binder` 等）与静态编入的 `otoha` 模块。
 - **`Fcitx 5`**（Fcitx Project / CSSlayer）：`LGPL-2.1-or-later`。Linux 原生插件 `fcitx5-otoha` 与 `fcitx5-otoha-ui` 仅动态链接 Fcitx 5 公开稳定的 `Fcitx5Core` / 模块公开 API；其中 `frontends/fcitx5-ui/src/{wayland_backend,xcb_backend}.cpp` 中的 Wayland `zwp_input_panel_surface_v1` 隐藏销毁周期、`wl_buffer.release` 延迟重绘以及 XCB `_NET_WM_WINDOW_TYPE_COMBO` / `_XEMBED_INFO` / `XCB_STACK_MODE_ABOVE` 浮窗属性模式参考自 Fcitx 5 `classicui`（Copyright © 2016–2017 CSSlayer，`LGPL-2.1-or-later`，依 LGPLv2.1 §3 兼容并入 `GPL-3.0-or-later`）。
 - **`rime-ice`（雾凇拼音）**（iDvel）：`GPL-3.0`。仅在**离线构建阶段**由 `tools/build_lexicon.py` 读取其 `cn_dicts/` 单字/词组频次与 `opencc/emoji.txt` 编译 `lexicon.olex` 并由 `tools/pack_omp.py` 封装进官方 `.omp` 模型包；**Otoha 运行时已完全剥离 `rime-ice` 源文件与 Lua 依赖**。
-- **`OpenCC`**（BYVoid）：`Apache-2.0`。离线读取 `STCharacters.txt` 与 `STPhrases.txt` 打包至 `OLEX v1` 繁简转换段。
-- **`ONNX Runtime`**（Microsoft）：`MIT`。
-- **`nlohmann/json`**：`MIT`；**`darts-clone`**：`BSD-3-Clause`。
+- **`OpenCC`**（BYVoid）：`Apache-2.0`。离线读取 `STCharacters.txt` 与 `STPhrases.txt` 打包至 `OLEX` 繁简转换段。
+- **`nlohmann/json`**：`MIT`；**`darts-clone`**：`BSD-3-Clause`；**`tiny-skia`**：`BSD-3-Clause`；**`cosmic-text`**：`MIT OR Apache-2.0`。
 - **Otoha Studio 前端与框架依赖**：`Vue 3`（MIT）、`Vite`（MIT）、`Tailwind CSS`（MIT）、`Tauri 2`（Apache-2.0 / MIT）、`lucide-vue-next`（ISC）、`Geist` / `Geist Mono`（SIL Open Font License 1.1）。

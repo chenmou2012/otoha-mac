@@ -1,6 +1,6 @@
 ---
 title: 发版标准流程（Release SOP）
-description: Otoha 音羽输入法 Linux（Fcitx5）发版完整操作手册：版本号同步、6-Crate 零网络审计、jj 硬件签名推 Tag、精简 Linux 便携包构建、Cloudflare R2、GitHub Release 与签名目录发布。
+description: Otoha 音羽输入法 Linux（Fcitx5）发版完整操作手册：版本号单源同步、8-Crate 零网络审计、jj 硬件签名推 Tag、精简 Linux 便携包构建、Cloudflare R2、GitHub Release 与签名目录发布。
 ---
 
 # 发版标准流程（Release SOP）
@@ -15,8 +15,8 @@ description: Otoha 音羽输入法 Linux（Fcitx5）发版完整操作手册：�
 
 | 产物类别 | 构建方式与位置 | 分发目标 | 校验与签名机制 |
 | :--- | :--- | :--- | :--- |
-| Linux 便携包 `otoha-X.Y.Z-linux-x86_64.tar.gz` | GitHub Actions [`release.yml`](https://github.com/sakura-madoromi/otoha-ime/blob/main/.github/workflows/release.yml)（`ubuntu-24.04`，纯 Rust SIMD 零 ORT 依赖，含 `otoha-runtime` / `otohactl` / `otoha-studio` / `libotoha.so`） | Cloudflare R2 `releases/vX.Y.Z/` + GitHub Release | `SHA256SUMS.txt` + 更新目录 OpenPGP 签名 |
-| 统一安装脚本 `install.sh` | `tools/install.sh`（同步至 `website/public/install.sh`） | Cloudflare R2 `install.sh` + 官网 + GitHub Release | 与 `packaging/default-model.json` 一致性校验 |
+| Linux 便携包 `otoha-X.Y.Z-linux-x86_64.tar.gz` | GitHub Actions [`release.yml`](https://github.com/sakura-madoromi/otoha-ime/blob/main/.github/workflows/release.yml)（`ubuntu-24.04`，纯 Rust SIMD 零 ORT 依赖，含 `otoha-runtime` / `otohactl` / `otoha-studio` / `libotoha.so` / `libotohaui.so`） | Cloudflare R2 `releases/vX.Y.Z/` + GitHub Release | `SHA256SUMS.txt` + 更新目录 OpenPGP 签名 |
+| 统一安装脚本 `install.sh` | `tools/install.sh`（经 `website/scripts/sync-docs.mjs` 自动同步至 `website/public/install.sh`） | Cloudflare R2 `install.sh` + 官网 + GitHub Release | 与 `packaging/default-model.json` 一致性校验 |
 | 官方 OMP v2.0 模型包（`.omp`） | `tools/pack_omp.py --check-bin target/release/otoha-runtime` | Cloudflare R2 `models/` + 签名目录 | `.omp.sha256` + 更新目录 OpenPGP 签名 |
 | 官方 SAE 特征数据包（可选扩展） | `Otoha-5M/scripts/sae/export_public_sae_bundle.py` | Cloudflare R2 `sae/`（不写入普通用户自动更新队列） | `.tar.zst.sha256` + 官网校验表 |
 | 更新与统计 Worker | `services/update-server/`（仅后端变更时部署） | Cloudflare Workers（`api.otoha.madoromi.dev`） | 本地隔离配置部署，严禁将真实 `wrangler.toml` 入库 |
@@ -39,12 +39,12 @@ description: Otoha 音羽输入法 Linux（Fcitx5）发版完整操作手册：�
 
 版本号修改必须先获得发版授权。将程序版本号升级为 `X.Y.Z` 时，需同步更新以下活跃组件（完整清单由 [`tools/check-release-consistency.sh`](https://github.com/sakura-madoromi/otoha-ime/blob/main/tools/check-release-consistency.sh) 自动核验）：
 
-- **Rust 8-Crate 工作区**：`crates/{otoha-rt,otoha-session,otoha-storage,otoha-protocol,otoha-updater,otoha-runtime,otoha-ctl}/Cargo.toml`、`apps/studio/src-tauri/Cargo.toml`，随后执行 `cargo update --workspace --offline` 刷新 `Cargo.lock`。
-- **Linux Fcitx5 前端**：`frontends/fcitx5/CMakeLists.txt`（纯数字核心 `MAJOR.MINOR.PATCH`）、`frontends/fcitx5/otoha-addon.conf`。
-- **Otoha Studio 与更新服务**：`apps/studio/package.json`、`apps/studio/src-tauri/tauri.conf.json`、`services/update-server/package.json`，以及 Studio 离线默认回退文案（`apps/studio/src/App.vue`、`apps/studio/src/views/ModelsView.vue`、`apps/studio/src/components/ui/ConsentDialog.vue`）。
-- **安装脚本、官网与工作流**：`tools/install.sh`、`website/public/install.sh`（`OTOHA_DEFAULT_VERSION`）、`packaging/default-model.json`（如需更新基础模型）、`.github/workflows/release.yml`（`workflow_dispatch` 默认值）、`website/package.json`、`website/.vitepress/config.mts`。
+- **Rust 10-Crate 工作区（单源继承）**：修改根目录 `Cargo.toml` 的 `[workspace.package].version`（全部 10 个 crate 均通过 `version.workspace = true` 继承），随后执行 `cargo update --workspace --offline` 刷新 `Cargo.lock`。
+- **Linux Fcitx5 与 Fluent 2 候选框前端**：`frontends/fcitx5/CMakeLists.txt`、`frontends/fcitx5-ui/CMakeLists.txt`（纯数字核心 `MAJOR.MINOR.PATCH`）以及 `frontends/fcitx5/otoha-addon.conf`、`frontends/fcitx5-ui/otohaui-addon.conf`。
+- **Otoha Studio、更新服务与官网**：`apps/studio/package.json`（前端通过 Vite `__APP_VERSION__` 自动注入）、`apps/studio/src-tauri/tauri.conf.json`、`services/update-server/package.json`、`website/package.json`（VitePress 导航与发版标签动态读取）。
+- **安装脚本与工作流**：`tools/install.sh`（`OTOHA_DEFAULT_VERSION`，运行 `cd website && pnpm sync` 自动同步至 `website/public/install.sh`）、`packaging/default-model.json`（如需更新基础模型）、`.github/workflows/release.yml`（`workflow_dispatch` 默认值）。
 
-### 3.2 本地全量测试与 6-Crate 零网络审计
+### 3.2 本地全量测试与 8-Crate 零网络审计
 
 推送前在仓库根目录依次通过全部检查：
 
@@ -60,15 +60,17 @@ cargo update --workspace --offline
 cargo test --workspace --locked
 cargo clippy --workspace --locked --all-targets -- -D warnings
 
-# 4. Linux Fcitx5 原生插件编译与无头测试
+# 4. Linux Fcitx5 原生插件与 Fluent 2 候选框编译及无头测试
+cargo build --release --locked -p otoha-session -p otoha-ui-renderer
 cmake -S frontends/fcitx5 -B /tmp/otoha-fcitx5-release-check -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build /tmp/otoha-fcitx5-release-check
-ctest --test-dir /tmp/otoha-fcitx5-release-check --output-on-failure
-rm -rf /tmp/otoha-fcitx5-release-check
+cmake --build /tmp/otoha-fcitx5-release-check && ctest --test-dir /tmp/otoha-fcitx5-release-check --output-on-failure
+cmake -S frontends/fcitx5-ui -B /tmp/otoha-fcitx5-ui-release-check -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build /tmp/otoha-fcitx5-ui-release-check && ctest --test-dir /tmp/otoha-fcitx5-ui-release-check --output-on-failure
+rm -rf /tmp/otoha-fcitx5-release-check /tmp/otoha-fcitx5-ui-release-check
 
-# 5. 发版一致性与 6-Crate 零网络依赖审计 + 官网零死链构建
+# 5. 单源文档同步、发版一致性与 8-Crate 零网络依赖审计 + 官网零死链构建
+(cd website && pnpm sync && pnpm typecheck && pnpm build)
 ./tools/check-release-consistency.sh --expected-version X.Y.Z --check-zero-net
-(cd website && pnpm typecheck && pnpm build)
 ```
 
 ## 4. 第二步：硬件签名提交、打标签并推送 GitHub
@@ -91,7 +93,7 @@ jj --no-pager git push --bookmark main --tag vX.Y.Z
 ```
 
 推送 `vX.Y.Z` 后会自动触发三条 GitHub Actions 流水线：
-- **CI**（`.github/workflows/ci.yml`）：Linux 全工作区测试、6-Crate 零网络审计、`ts-rs` 零漂移、Studio、Update-Server 与 Arch Fcitx5 集成测试；
+- **CI**（`.github/workflows/ci.yml`）：Linux 全工作区测试、8-Crate 零网络审计、`ts-rs` 零漂移、单源文档同步检查、Studio、Update-Server 与 Arch Fcitx5（含 `fcitx5-otoha-ui`）集成测试；
 - **Website Build & Link Check**（`.github/workflows/website.yml`）：文档站类型检查与死链审计；
 - **Release**（`.github/workflows/release.yml`）：在 `ubuntu-24.04` 上构建精简 `otoha-X.Y.Z-linux-x86_64.tar.gz`、`install.sh` 与 `SHA256SUMS.txt` 并创建 **Draft** 状态的 GitHub Release `vX.Y.Z`。
 

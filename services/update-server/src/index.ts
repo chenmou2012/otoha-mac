@@ -8,7 +8,7 @@
  */
 
 import {
-  computeWeakEtag,
+  computeEtag,
   constantTimeEqual,
   isValidArmoredPgpSignature,
   parseTrustedPgpFingerprints,
@@ -164,7 +164,7 @@ async function handleGetCatalog(request: Request, env: Env, headOnly = false): P
   };
   const maxAge = Math.max(30, Number.parseInt(env.CATALOG_CACHE_MAX_AGE ?? "300", 10) || 300);
   const cacheControl = `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 2}`;
-  const etag = await computeWeakEtag(Number(row.seq), row.signature);
+  const etag = await computeEtag(Number(row.seq), row.signature);
 
   const response = jsonResponse(envelope, 200, {
     "Cache-Control": cacheControl,

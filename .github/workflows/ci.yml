@@ -13,7 +13,7 @@ on:
 
 jobs:
   rust-runtime-linux:
-    name: Rust Workspace Tests, Clippy & 6-Crate Zero-Network Audit (Linux)
+    name: Rust Workspace Tests, Clippy & 8-Crate Zero-Network Audit (Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,34 +21,12 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - name: Audit zero-network crates (otoha-rt, session, storage, protocol, ctl)
-        run: |
-          set -euo pipefail
-          session_tree="$(cargo tree --locked -p otoha-session)"
-          if [[ "$(printf '%s\n' "$session_tree" | wc -l)" -ne 1 ]]; then
-            echo "错误：otoha-session 必须保持纯 std 零外部 crate 依赖！"
-            printf '%s\n' "$session_tree"
-            exit 1
-          fi
-          rt_tree="$(cargo tree --locked -p otoha-rt)"
-          if printf '%s\n' "$rt_tree" | grep -iE '\b(reqwest|hyper|rustls|native-tls|tokio|rusqlite|ort|libloading|curl|ureq|surf|isahc|otoha-updater)\b'; then
-            echo "错误：otoha-rt 禁止引入任何网络、异步、SQLite、ORT 或更新器依赖！"
-            exit 1
-          fi
-          for pkg in otoha-storage otoha-protocol otoha-ctl; do
-            tree_out="$(cargo tree --locked -p "$pkg")"
-            if printf '%s\n' "$tree_out" | grep -iE '\b(reqwest|hyper|rustls|native-tls|curl|ureq|surf|isahc|otoha-updater)\b'; then
-              echo "错误：${pkg} 禁止引入任何 HTTP/TLS/更新器网络依赖！"
-              exit 1
-            fi
-          done
-          echo "OK: otoha-rt / otoha-session / otoha-storage / otoha-protocol / otoha-ctl 保持编译期零网络依赖"
-      - name: Run release consistency check
-        run: ./tools/check-release-consistency.sh
+      - name: Run release consistency & 8-crate zero-network audit
+        run: ./tools/check-release-consistency.sh --check-zero-net
       - name: Run unit & integration tests (core workspace crates)
-        run: cargo test --locked -p otoha-rt -p otoha-session -p otoha-storage -p otoha-protocol -p otoha-updater -p otoha-runtime -p otoha-ctl
+        run: cargo test --locked -p otoha-rt -p otoha-session -p otoha-ui-renderer -p otoha-storage -p otoha-protocol -p otoha-svc -p otoha-updater -p otoha-runtime -p otoha-ctl
       - name: Run clippy (core workspace crates)
-        run: cargo clippy --locked --all-targets -p otoha-rt -p otoha-session -p otoha-storage -p otoha-protocol -p otoha-updater -p otoha-runtime -p otoha-ctl -- -D warnings
+        run: cargo clippy --locked --all-targets -p otoha-rt -p otoha-session -p otoha-ui-renderer -p otoha-storage -p otoha-protocol -p otoha-svc -p otoha-updater -p otoha-runtime -p otoha-ctl -- -D warnings
       - name: Verify Studio TypeScript types match otoha-protocol (ts-rs zero-drift)
         run: |
           cargo test --locked -p otoha-protocol --features ts-export export_studio_ts_types
@@ -81,7 +59,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm typecheck
           pnpm build
-      - name: Audit otoha-studio zero network dependencies & full 6-crate audit
+      - name: Audit otoha-studio zero network dependencies & full 8-crate audit
         run: ./tools/check-release-consistency.sh --check-zero-net
       - name: Run Tauri Rust tests & clippy
         run: |
@@ -109,17 +87,17 @@ jobs:
           pnpm test
 
   fcitx5-otoha-arch:
-    name: Native fcitx5-otoha Build & Headless Fcitx5 Test (Arch)
+    name: Native fcitx5-otoha & fcitx5-otoha-ui Build & Headless Test (Arch)
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
     steps:
       - name: Install Arch build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel cmake ninja fcitx5 nlohmann-json git rust
+          pacman -Syu --noconfirm --needed base-devel cmake ninja fcitx5 nlohmann-json wayland libxcb xcb-util-wm git rust
       - uses: actions/checkout@v4
-      - name: Build otoha-session static library
-        run: cargo build --release --locked -p otoha-session
+      - name: Build otoha-session & otoha-ui-renderer static libraries
+        run: cargo build --release --locked -p otoha-session -p otoha-ui-renderer
       - name: Configure, build and test fcitx5-otoha
         run: |
           cmake -S frontends/fcitx5 -B frontends/fcitx5/build -G Ninja \
@@ -128,3 +106,24 @@ jobs:
             -DBUILD_TESTING=ON
           cmake --build frontends/fcitx5/build
           ctest --test-dir frontends/fcitx5/build --output-on-failure
+      - name: Configure, build and test fcitx5-otoha-ui
+        run: |
+          cmake -S frontends/fcitx5-ui -B frontends/fcitx5-ui/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build frontends/fcitx5-ui/build
+          ctest --test-dir frontends/fcitx5-ui/build --output-on-failure
+
+  docs-sync-check:
+    name: Single-Source Docs & Install Script Sync Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify synced website docs & install.sh are up to date
+        run: |
+          node website/scripts/sync-docs.mjs
+          git diff --exit-code website/

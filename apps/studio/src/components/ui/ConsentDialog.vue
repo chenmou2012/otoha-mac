@@ -20,6 +20,7 @@ const enableUpdateCheck = ref(true);
 const enableTelemetry = ref(false);
 const enableAutoModel = ref(true);
 const showFields = ref(false);
+const appVersion = __APP_VERSION__;
 
 function handleUpdateToggle(val: boolean) {
   enableUpdateCheck.value = val;
@@ -152,7 +153,7 @@ function submitOffline() {
   "client_id": "&lt;本地可重置随机 UUID&gt;",
   "os": "linux",
   "arch": "x86_64 | aarch64",
-  "app_version": "0.5.0-rc.2",
+  "app_version": "{{ appVersion }}",
   "model_id": "otoha-v2-flash-1217-w4dec-i8",
   "channel": "stable"
 }</pre>

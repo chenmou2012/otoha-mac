@@ -28,7 +28,7 @@ Otoha V2 切到了纯 Rust 原生推理后端（`otoha-runtime`），直接读�
 - 融合了 `LayerNorm + 激活量化`、`反量化 + SwiGLU` 与束间共享前缀自注意力，减少中间张量写回内存。
 - 使用 4 核混合自旋线程池（`HybridSpinPool`）：按键到达时短时自旋响应微秒级子任务，输入停顿后立刻休眠，兼顾桌面响应速度与静默零功耗。
 
-在无 AVX-512 的纯 AVX2 桌面处理器（AMD Ryzen 5 3500X）上，38M 参数的 `Otoha-V2-1209` `W4+I4` 模型包磁盘占用 `29.7 MiB`，默认 3 核尾键中位延迟 `2.09 ms`（单核 `3.36 ms`），进程峰值内存 `81.1 MiB`；旗舰级 `Otoha V2 Pro` `W4Dec+I8` 4 核延迟 `7.43 ms`、综合 P@1 突破 `90.05%`。完整数据见 [OtohaBench v1.5.1 实测评测](/models/benchmarks)。
+在无 AVX-512 的纯 AVX2 桌面处理器（AMD Ryzen 5 3500X）上，默认推荐的 38M 参数 `Otoha V2 Flash 1217`（`W4Dec+I8`）完整 `.omp` 约 `55.0 MiB`，3 核尾键中位延迟 `2.75 ms`（单核 `4.59 ms`），进程峰值内存 `110.6 MiB`；旗舰级 100M 参数 `Otoha V2 Pro 1215`（`W4+I8`）约 `94 MiB`，4 核延迟 `7.43 ms`、综合 P@1 突破 `90.05%`（真实前文 `95.39%`）。完整数据见 [OtohaBench v1.5.1 实测评测](/models/benchmarks)。
 
 ## 为什么拆成 OMP、OLP、ORP 三个开放包
 
@@ -42,13 +42,13 @@ Otoha V2 切到了纯 Rust 原生推理后端（`otoha-runtime`），直接读�
 
 三类包均可独立通过 SHA-256 与 OpenPGP 校验并在 **Otoha Studio** 或 `otohactl` 中热切换，互不覆盖。
 
-## 为什么把推理进程和联网更新拆成两个二进制
+## 为什么采用 8-Crate 编译期零网络隔离边界
 
-输入法前端和推理引擎每天接触电脑上几乎所有明文输入。Otoha 不靠口头承诺保护隐私，而是通过进程边界和 CI 依赖审计来强制执行：
+输入法前端和推理引擎每天接触电脑上几乎所有明文输入。Otoha 不靠口头承诺保护隐私，而是通过 Rust 工作区模块边界与 CI 依赖树审计来强制执行：
 
 - `otoha-session`（跨前端共享前文状态机）只依赖 Rust 标准库 `std`，零第三方 crate。
-- `otoha-runtime`（后台推理守护进程）和 `otoha-studio`（图形面板）的依赖树里完全不包含 HTTP 客户端、TLS 栈或异步网络运行时。每次提交都会由 `./tools/check-release-consistency.sh --check-zero-net` 自动检查。
-- 只有独立控制面 `otohactl` 包含 HTTPS 与目录验签代码，且只在用户明确授权后访问签名目录与文件镜像，永远不读取按键流或本地习惯库。
+- 纯推理引擎 `otoha-rt`、候选框渲染器 `otoha-ui-renderer`、本地持久化 `otoha-storage`、IPC 协议 `otoha-protocol`、服务控制库 `otoha-svc`、命令行壳 `otoha-ctl` 与图形面板 `otoha-studio` 共 **8 个 crate** 在编译期严禁引入 HTTP 客户端、TLS 栈或更新器依赖；每次提交都会由 `./tools/check-release-consistency.sh --check-zero-net` 自动检查。
+- 全仓唯一包含 HTTPS 与签名目录拉取逻辑的模块是独立隔离库 `crates/otoha-updater/`，由 `otoha-runtime` 守护进程统一装配在隔离的更新子任务中，只在用户明确授权后访问签名目录与文件镜像，不持有推理上下文或本地习惯库句柄。
 
 详细的权限控制、无痕隐私模式（ZDR）与本地加密诊断机制见 [物理断网、隐私模式与诊断采集](/security/privacy-architecture)。
 

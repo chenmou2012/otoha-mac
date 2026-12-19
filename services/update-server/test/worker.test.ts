@@ -10,6 +10,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { handleFetch } from "../src/index.js";
 import { aggregateDaySummary } from "../src/stats.js";
+import { validateCatalogPayload } from "../src/validation.js";
 import type { D1DatabaseLike, D1PreparedLike, Env } from "../src/types.js";
 
 const MIGRATION_SQL = fs.readFileSync(
@@ -17,7 +18,11 @@ const MIGRATION_SQL = fs.readFileSync(
   "utf8",
 );
 const EXAMPLE_CATALOG = JSON.parse(
-  fs.readFileSync(path.resolve(import.meta.dirname, "../catalog.example.json"), "utf8"),
+  fs.readFileSync(path.resolve(import.meta.dirname, "./fixtures/catalog.v1.json"), "utf8"),
+);
+const MODERN_EXAMPLE_CATALOG_TEXT = fs.readFileSync(
+  path.resolve(import.meta.dirname, "../catalog.example.json"),
+  "utf8",
 );
 
 /** 将 Node 内置 SQLite 包装为与 Cloudflare D1 语义一致的轻量测试适配器。 */
@@ -89,6 +94,14 @@ function signPayload(payloadObj: unknown, privateKey: crypto.KeyObject, keyId = 
 }
 
 describe("otoha-update-server", () => {
+  it("示例目录 catalog.example.json 满足最新 OMP v2.0 校验约束", () => {
+    const parsed = validateCatalogPayload(MODERN_EXAMPLE_CATALOG_TEXT);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.catalog.apps.releases[0]?.assets?.["linux-x86_64"]).toBeDefined();
+    expect(parsed.catalog.models.releases[0]?.required_capabilities).toContain("omp_v2");
+  });
+
   it("支持 Ed25519 验签发布多版本目录、拒绝篡改与旧序号回放，并支持 ETag 304", async () => {
     const { db } = createSqliteD1();
     const { privateKey, rawPubB64 } = generateTestKeyPair();

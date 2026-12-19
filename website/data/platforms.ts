@@ -84,7 +84,7 @@ export const PLATFORM_TIERS: PlatformTierSpec[] = [
     statusTag: "官方主力支持",
     summary:
       "尽最大努力保证全部核心功能稳定可用，优先落地新模型、SAE 定制与 Linux 桌面深度集成。",
-    guarantee: "发版前实机完整回归；CI 全套测试、6-Crate 零网络审计与轻量便携包均以 Linux 为唯一官方目标。",
+    guarantee: "发版前实机完整回归；CI 全套测试、8-Crate 零网络审计与轻量便携包均以 Linux 为唯一官方目标。",
     frontendStack: "原生 Fcitx5 5.1+ 插件（C++）· 单守护进程 systemd\u00A0\u2011\u2011user",
     frontendPath: "frontends/fcitx5/",
     highlights: [

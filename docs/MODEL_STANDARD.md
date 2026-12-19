@@ -1,10 +1,10 @@
 # Otoha 模型包标准规范（OMP v1.0）
 
-> 注：面向纯原生推理引擎的单文件 SafeTensors 规范 **OMP v2.0** 见 [`MODEL_STANDARD_V2.md`](./MODEL_STANDARD_V2.md)；`otoha-runtime` 同时兼容 `OMP v1.0` 与 `OMP v2.0`。
+> 注：本规范为 `0.4.x` 历史归档格式（基于 ONNX Runtime）。自 `otoha-runtime >= 0.5.0` 起已切换为纯 Rust Native SIMD 单文件 SafeTensors 规范 **OMP v2.0**（见 [`MODEL_STANDARD_V2.md`](./MODEL_STANDARD_V2.md)），运行时不再加载 `OMP v1.0` 包（检测到旧包时仅返回明确升级提示）。
 
 - 规范名称：Otoha Model Package Standard（`OMP`）
-- 规范版本：`1.0`
-- 适用运行时：`otoha-runtime >= 0.4.0`
+- 规范版本：`1.0`（历史归档）
+- 适用运行时：`otoha-runtime 0.4.x`（`>= 0.5.0` 请使用 OMP v2.0）
 - 文档许可证：`GPL-3.0-or-later`
 
 ## 1. 设计目标

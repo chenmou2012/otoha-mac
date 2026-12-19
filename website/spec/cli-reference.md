@@ -183,23 +183,23 @@ otohactl rule remove <rule_id>
 | `otohactl trace flush` | 立即对内存中待落盘缓冲执行敏感词过滤与公钥加密落盘 |
 | `otohactl trace clear --yes` | 不可逆物理删除全部本地密文分片并清零内存缓冲 |
 
-## 签名更新、公告、定时器与可选遥测（`update`）
+## 签名更新、便携原子升级与可选遥测（`update` / `apply-bundle`）
 
 | 命令 | 说明 |
 | :--- | :--- |
-| `otohactl update status` | 查看联网授权状态、上次验签的更新目录版本与有效公告快照 |
+| `otohactl update status` | 查看联网授权状态、上次验签的更新目录版本、自动升级安全阀状态与有效公告快照 |
 | `otohactl update consent [--stdin] [--allow-check] [--allow-telemetry] [--auto-model <bool>] [--if-undecided]` | 写入首次联网与遥测授权偏好；`--if-undecided` 仅在尚未做过决策时生效 |
-| `otohactl update deny [--if-undecided]` | 设为完全离线模式并停用后台定时更新任务 |
+| `otohactl update deny [--if-undecided]` | 设为完全离线模式（守护进程内置 6 小时更新轮询自动待机） |
 | `otohactl update settings --stdin` | 从标准输入读取 JSON 补丁增量修改更新偏好 |
 | `otohactl update check` | 仅拉取并验证线上更新目录签名，不自动下载或切换本地模型 |
-| `otohactl update run [--force]` | 执行完整一轮签名更新（目录验签、兼容模型热更新或 Windows 预下载）；`--force` 忽略时间间隔限制 |
-| `otohactl update tick` | 操作系统定时器静默入口（未授权或锁冲突时安全返回退出码 `0`） |
+| `otohactl update run [--force]` | 执行完整一轮签名更新（目录验签与兼容模型/词库/规则包热更新）；`--force` 忽略时间间隔限制 |
+| `otohactl update progress` | 查询当前正在执行的下载或安装任务进度 |
 | `otohactl update announcements` | 列出当前生效的官方公告 |
 | `otohactl update dismiss-announcement <id>` | 折叠指定 ID 的公告 |
-| `otohactl update download-app <version>` | Windows 端下载并校验指定版本安装程序 |
-| `otohactl update apply [version] [--relaunch-studio]` | Windows 端拉起已校验安装包；Linux/macOS 打印对应升级命令 |
-| `otohactl update timer {status\|enable\|disable}` | 查看、启用或停用当前平台的后台更新定时器 |
+| `otohactl update download-app <version>` | 下载并校验指定版本便携归档（`size_bytes` + `SHA-256`） |
+| `otohactl update apply [version] [--relaunch-studio]` | 仅在通过 `$OTOHA_HOME` 便携安装安全阀后调用 `otohactl apply-bundle` 执行原子槽位升级；否则打印推荐升级命令 |
 | `otohactl update telemetry {status\|enable\|disable\|reset-id\|preview}` | 管理每日至多一次的 6 字段匿名活跃统计；`preview` 本地打印上报字段而不发起任何请求 |
+| `otohactl apply-bundle --archive <tar.gz> --version <ver> [--mode system\|user] [--no-restart] [--skip-healthcheck] [--relaunch-studio]` | 统一本地安装与原子升级入口（由 `install.sh` 与应用内升级共用）：校验并展开至 `~/.otoha/releases/<ver>/`，原子切换 `current` 软链，仅在 `.so` 哈希变化时通过单次 `pkexec` / `sudo` 更新系统插件并执行 5 秒健康回滚保护 |
 
 ## 底层引擎原语（`otoha-runtime`）
 

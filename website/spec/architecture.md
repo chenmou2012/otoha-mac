@@ -17,13 +17,15 @@ description: "Otoha V2 的零网络物理隔离边界、跨平台 otoha-session 
 
 ```mermaid
 flowchart TB
-    subgraph ZeroNet["编译期零网络依赖层（6 个 Crate 经 cargo tree 强制审计）"]
-        PROTO["otoha-protocol\nUnix Socket 协议 + 客户端 + ts-rs"]
+    subgraph ZeroNet["编译期零网络依赖层（8 个 Crate 经 cargo tree 强制审计）"]
+        PROTO["otoha-protocol\nUnix Socket 协议 + 校验 + fs_util + ts-rs"]
         SESS["otoha-session\n纯 std 共享会话状态机 (C99 ABI)"]
+        UIR["otoha-ui-renderer\nFluent 2 候选框光栅渲染器 (C ABI)"]
         RT["otoha-rt\n纯核心推理库：OMP v2.0 SafeTensors SIMD\nDualEngram / SAE JumpReLU 补丁 / OLP / ORP"]
         STOR["otoha-storage\nSQLite 习惯学习 / 统计 / 配置 / 本地 PGP Trace / SAE 补丁存储"]
-        CTL["otoha-ctl\n薄 CLI 壳 + Linux systemd 控制"]
-        STU["Otoha Studio\nTauri + Vue 3（直连控制套接字，零 serve-stdio）"]
+        SVC["otoha-svc\n零网络服务控制、二进制定位与本机 IPC 客户端"]
+        CTL["otoha-ctl\n薄 CLI 壳 + otohactl apply-bundle 原子安装/升级"]
+        STU["Otoha Studio\nTauri + Vue 3（经 otoha-svc 直连控制套接字）"]
     end
 
     subgraph NetIsolated["唯一联网隔离模块（用户 Opt-in）"]
@@ -31,15 +33,17 @@ flowchart TB
     end
 
     DAEMON["otoha-runtime（唯一常驻守护进程）\n装配 otoha-rt + otoha-storage + otoha-updater\nUnix Socket 统一服务：专用低延迟 IME 线程 + 控制面 + 更新流"]
-    FC["frontends/fcitx5 (Linux 官方主力)"]
+    FC["frontends/fcitx5 & frontends/fcitx5-ui (Linux 官方主力)"]
 
     RT --> DAEMON
     STOR --> DAEMON
     UPD --> DAEMON
     PROTO --> DAEMON
-    PROTO --> CTL
-    PROTO --> STU
+    PROTO --> SVC
+    SVC --> CTL
+    SVC --> STU
     SESS --> FC
+    UIR --> FC
     FC <-->|"Unix Socket (SO_PEERCRED)"| DAEMON
     CTL <-->|"Unix Socket"| DAEMON
     STU <-->|"Unix Socket"| DAEMON
@@ -53,13 +57,15 @@ flowchart TB
 | :--- | :--- | :--- |
 | `crates/otoha-rt/` | **纯推理核心库**（零网络、零异步、零 IPC、零 SQLite、零 ORT、零 OMP v1.0）：OMP v2.0 SafeTensors Native SIMD 推理、DualEngram、可选稀疏 `JumpReLU` 特征补丁、OLP/OLEX 词库栈与 ORP Rhai 沙箱 | `src/engine/{compose,lexicon,rules}/`、`src/engine/neural/backend/native/{mod,safetensors,w4a8,sae_patch,pool}.rs`、`src/package/{manifest,olp,orp}.rs` |
 | `crates/otoha-session/` | **零外部 crate 依赖**的纯 `std` 前端逻辑核心：输入会话状态机（`SessionFsm`）、前文环形缓冲（`SessionContextStore`）、标点配对、英文回合与 C99 ABI | `src/session_fsm.rs`、`src/context_store.rs`、`src/ffi.rs`、`include/otoha_session.h` |
-| `crates/otoha-storage/` | **零网络**本地持久化层：主配置、`user_learning.db`（`0600`）、零明文 `stats.sqlite3`、`user_phrases.json`、纯本地 OpenPGP Trace 与按模型隔离的 SAE 补丁管理目录 | `src/{config,paths,user_phrases}.rs`、`src/{learning,stats,trace}/` |
-| `crates/otoha-protocol/` | **零网络**跨进程通信协议与共享数据结构单一信源；通过可选 `ts-export` 特性直接生成 Studio TypeScript 类型 | `src/messages.rs`、`src/types/`、`src/client.rs` |
+| `crates/otoha-ui-renderer/` | **零网络** Fluent 2 候选框光栅渲染器与动效状态机（`tiny-skia` + `cosmic-text`，C ABI 供 `fcitx5-otoha-ui` 静态链接） | `src/lib.rs`、`include/otoha_ui_renderer.h` |
+| `crates/otoha-storage/` | **零网络**本地持久化层：主配置、`user_learning.db`（`0600`）、零明文 `stats.sqlite3`、`user_phrases.json`、纯本地 OpenPGP Trace 与按模型隔离的 SAE 补丁管理目录 | `src/{config,paths,pgp_common,sqlite_common,user_phrases}.rs`、`src/{learning,stats,trace}/` |
+| `crates/otoha-protocol/` | **零网络**跨进程通信协议、统一错误码/校验/原子文件工具与共享数据结构单一信源；通过可选 `ts-export` 特性直接生成 Studio TypeScript 类型 | `src/{messages,error_code,validation,fs_util,paths,client}.rs`、`src/types/` |
+| `crates/otoha-svc/` | **零网络、零 `pgp`** 共享服务层：统一承载本机 IPC 客户端、二进制路径解析、桌面通知与 Linux `systemctl --user` 生命周期控制，供 `otoha-ctl` 与 `otoha-studio` 共用 | `src/{ipc,notify,service,error}.rs` |
 | `crates/otoha-updater/` | **全仓唯一含网络依赖的隔离库**：Ed25519 / OpenPGP 签名目录验签、安全下载、Linux 便携原子槽位升级与 5 秒健康回滚、内置 6 小时 `If-None-Match` 周期轮询 | `src/` |
 | `crates/otoha-runtime/` | **唯一常驻守护进程**：装配 `otoha-rt` + `otoha-storage` + `otoha-updater`，以专用低延迟工作线程承载 IME 推理，以异步运行时托管控制面与后台轮询，并提供 `infer / check / import / unpack-omp / benchmark` 离线子命令 | `src/daemon/`、`src/main.rs` |
-| `crates/otoha-ctl/` | **零网络**薄 CLI 壳：直连 `otoha-runtime` Unix Socket 与 Linux `systemctl --user` 服务控制 | `src/cli/`、`src/service/` |
-| `frontends/fcitx5/` | **Linux 官方主力前端**：Fcitx5 5.1+ 薄壳，仅处理键码翻译、极光悬浮面板渲染、裸 Shift 切换与环绕文本/隐私能力监听，交互状态全权委托 `SessionFsm` | `otoha_engine.cpp`、`otoha_key_handler.cpp`、`otoha_panel.cpp` |
-| `apps/studio/` | **零网络** Tauri + Vue 3 桌面控制面板：经 `otoha-protocol` 直连 `otoha-runtime` 控制套接字，提供统一「推理引擎」页（OMP / SAE 补丁 / OLP / ORP）、统计与隐私管理 | `src-tauri/src/{ctl,commands}.rs`、`src/types/generated.ts`、`src/views/` |
+| `crates/otoha-ctl/` | **零网络**薄 CLI 壳与便携包安装器：复用 `otoha-svc` 并提供 `otohactl apply-bundle` 统一本地安装/原子升级路径 | `src/cli/`、`src/installer/` |
+| `frontends/fcitx5/`、`frontends/fcitx5-ui/` | **Linux 官方主力前端**：`fcitx5-otoha` 仅处理键码翻译、裸 Shift 切换与环绕文本监听（委托 `SessionFsm`）；`fcitx5-otoha-ui` 提供 Wayland/X11 原生 Fluent 2 候选框 | `frontends/fcitx5/otoha_engine.cpp`、`frontends/fcitx5-ui/src/otoha_ui.cpp`、`frontends/cmake/OtohaCommon.cmake` |
+| `apps/studio/` | **零网络、零 `pgp`** Tauri + Vue 3 桌面控制面板：经 `otoha-svc` 直连 `otoha-runtime` 控制套接字，提供统一「推理引擎」页（OMP / SAE 补丁 / OLP / ORP）、统计与隐私管理 | `src-tauri/src/{ctl,commands}.rs`、`src/types/generated.ts`、`src/views/` |
 | `frontends/windows-weasel/`、`frontends/macos/` | **社区认领归档（Unmaintained）**：保留历史前端骨架，不纳入官方 CI 与发版流水线 | 见各自 `README.md` |
 
 ---
@@ -95,7 +101,7 @@ flowchart TB
 
 ## 5. 必须守住的架构不变量
 
-- **6-Crate 编译期零网络边界**：`otoha-rt`、`otoha-session`、`otoha-storage`、`otoha-protocol`、`otoha-ctl`、`otoha-studio` 严禁引入任何 HTTP/TLS 或 `otoha-updater` 依赖（由 `./tools/check-release-consistency.sh --check-zero-net` 强制校验）；全仓唯一联网逻辑严格隔离在 `crates/otoha-updater/`，且仅在用户显式同意后启用。
+- **8-Crate 编译期零网络边界**：`otoha-rt`、`otoha-session`、`otoha-ui-renderer`、`otoha-storage`、`otoha-protocol`、`otoha-svc`、`otoha-ctl`、`otoha-studio` 严禁引入任何 HTTP/TLS 或 `otoha-updater` 依赖（`otoha-svc` 与 `otoha-studio` 同时禁止直接依赖 `pgp`，由 `./tools/check-release-consistency.sh --check-zero-net` 强制校验）；全仓唯一联网逻辑严格隔离在 `crates/otoha-updater/`，且仅在用户显式同意后启用。
 - **零外部依赖前端核心**：`otoha-session` 仅依赖 Rust `std`，保证静态链接体积最小且无传递依赖冲突。
 - **隐私与无痕零化（ZDR）**：密码框、隐私模式与排除应用触发即时透传与本地缓冲零化；`SessionFsm` 与 `SessionContextStore` 在清空或析构时对明文缓冲执行易失写零。
 - **科研仓与产品仓边界**：`Otoha-5M` 专注语料清洗、训练、SAE 特征提取、导出与离线评测；`otoha-ime` 专注运行时、前端、控制面与打包；两仓仅通过 OMP v2.0 / OLP / ORP 与开放 SAE 补丁规范交互。

@@ -1,33 +1,35 @@
 ---
-title: 6-Crate 编译期零网络审计、隐私模式（ZDR）与数据隔离
-description: 诚实说明 Otoha v0.5.0 单守护进程重构后的 6-Crate 编译期零网络边界、独立隔离的 otoha-updater 更新模块、本机 IPC 权限隔离、严格无痕隐私模式（ZDR）以及可选本地 OpenPGP 加密诊断采集。
+title: 8-Crate 编译期零网络审计、隐私模式（ZDR）与数据隔离
+description: 诚实说明 Otoha v0.5.0 单守护进程重构后的 8-Crate 编译期零网络边界、独立隔离的 otoha-updater 更新模块、本机 IPC 权限隔离、严格无痕隐私模式（ZDR）以及可选本地 OpenPGP 加密诊断采集。
 ---
 
-# 6-Crate 编译期零网络审计、隐私模式（ZDR）与数据隔离
+# 8-Crate 编译期零网络审计、隐私模式（ZDR）与数据隔离
 
-输入法会接触一台电脑上几乎所有明文输入。Otoha 不靠口头隐私条款，而是把「打字推理与本地数据绝对离线」落实在**编译期 6-Crate 依赖树审计、独立联网模块边界、操作系统 IPC 权限与本地加密**四层可验证的工程约束上。
+输入法会接触一台电脑上几乎所有明文输入。Otoha 不靠口头隐私条款，而是把「打字推理与本地数据绝对离线」落实在**编译期 8-Crate 依赖树审计、独立联网模块边界、操作系统 IPC 权限与本地加密**四层可验证的工程约束上。
 
-## 1. 模块边界与 CI 6-Crate 零网络依赖审计
+## 1. 模块边界与 CI 8-Crate 零网络依赖审计
 
-自 `v0.5.0-rc.1` 起，Otoha 取消了多进程文件锁与独立的 `otoha-update.timer`，改为由单一常驻守护进程 `otoha-runtime` 装配三个边界清晰的内部库（`otoha-rt`、`otoha-storage`、`otoha-updater`）。为确保核心推理与用户输入存储永不接触网络栈，CI 在每次提交上对全部 **6 个核心与客户端 crate** 执行编译期 `cargo tree` 零网络审计：
+自 `v0.5.0-rc.1` 起，Otoha 取消了多进程文件锁与独立的 `otoha-update.timer`，改为由单一常驻守护进程 `otoha-runtime` 装配三个边界清晰的内部库（`otoha-rt`、`otoha-storage`、`otoha-updater`）。为确保核心推理、候选框渲染、服务控制与用户输入存储永不接触网络栈，CI 在每次提交上对全部 **8 个核心与客户端 crate** 执行编译期 `cargo tree` 零网络审计：
 
 | Crate / 组件 | 职责 | 编译期依赖审计红线（CI 强制执行） |
 | :--- | :--- | :--- |
 | **`otoha-rt`** | **纯推理核心库**（OMP v2.0 SafeTensors SIMD / SAE 补丁 / OLP / ORP） | **零网络、零异步、零 SQLite、零 ORT**：严禁 `reqwest`、`hyper`、`rustls`、`native-tls`、`tokio`、`rusqlite`、`ort`、`libloading`、`curl`、`ureq`、`surf`、`isahc` 与 `otoha-updater` |
 | **`otoha-session`** | 共享会话状态机（C99 ABI → Fcitx5） | **零外部 crate 依赖**（纯 Rust `std`，`cargo tree` 输出严格仅 `1` 行） |
+| **`otoha-ui-renderer`** | Fluent 2 候选框光栅渲染器（C ABI → `fcitx5-otoha-ui`） | **零网络与更新器依赖** |
 | **`otoha-storage`** | 本地持久化（配置 / `user_learning.db` / 零明文 `stats.sqlite3` / 本地 OpenPGP Trace / SAE 补丁目录） | **零网络与更新器依赖**：严禁任何 HTTP/TLS 库与 `otoha-updater`（仅允许纯本地离线的 OpenPGP 加密库 `pgp`） |
-| **`otoha-protocol`** | Unix Socket IPC 协议、客户端与 `ts-rs` 类型定义 | **零网络与更新器依赖** |
-| **`otoha-ctl`** | 薄命令行壳与 Linux `systemctl --user` 服务控制 | **零网络与更新器依赖**（所有操作经本机 Unix Socket 委托守护进程） |
-| **`otoha-studio`** | 桌面图形控制面板（Tauri + Vue 3） | **零直接网络、零 OpenPGP、零更新器依赖**（直连本机 Unix Socket，无中间转发进程） |
+| **`otoha-protocol`** | Unix Socket IPC 协议、共享校验/原子文件工具与 `ts-rs` 类型定义 | **零网络与更新器依赖** |
+| **`otoha-svc`** | 共享服务托管、二进制定位与本机 IPC 客户端 | **零网络、零 OpenPGP、零更新器依赖** |
+| **`otoha-ctl`** | 薄命令行壳与 `apply-bundle` 便携包原子安装/升级器 | **零网络与更新器依赖**（所有操作经本机 Unix Socket 委托守护进程） |
+| **`otoha-studio`** | 桌面图形控制面板（Tauri + Vue 3） | **零直接网络、零 OpenPGP、零更新器依赖**（经 `otoha-svc` 直连本机 Unix Socket，无中间转发进程） |
 | **`otoha-updater`** | **全仓唯一含网络依赖的隔离 crate**（装配入 `otoha-runtime` 守护进程） | **仅在用户显式勾选同意后发起 HTTPS 请求**：负责签名目录拉取、Ed25519 / OpenPGP 验签、SHA-256 下载、Linux 便携原子热更与可选 6 字段匿名活跃心跳；在代码依赖上不接触 `otoha-rt` 推理热路径，永不读取用户输入流或 `user_learning.db` |
 
-> [!NOTE] 为什么如实区分「6-Crate 编译期零网络」与「单守护进程内装配 `otoha-updater`」？
+> [!NOTE] 为什么如实区分「8-Crate 编译期零网络」与「单守护进程内装配 `otoha-updater`」？
 > 早期版本将联网更新放在 `otohactl` + `otoha-update.timer` 进程中，虽然把网络库隔在另一个二进制里，但带来了跨进程文件锁、定时单元残留与 Studio 三跳 `serve-stdio` 复杂度。`v0.5.0-rc.1` 改为**库级物理隔离 + 显式 Opt-in 门控**：任何人都可以通过审核 `crates/otoha-rt/`、`crates/otoha-storage/` 与 `crates/otoha-updater/` 的公开接口，一眼确认推理引擎与个人学习库根本不依赖、也无法向网络模块传递任何输入正文。如果你需要彻底物理断网环境，使用 `install.sh --offline` 或执行 `otohactl update deny` 即可让 `otoha-updater` 永不发起任何外连。
 
-你可以在克隆仓库后直接复现 CI 中的 6-Crate 零网络审计：
+你可以在克隆仓库后直接复现 CI 中的 8-Crate 零网络审计：
 
 ```bash
-# 一键运行仓库内置的 6-Crate 零网络依赖审计（与 GitHub Actions 完全同源）
+# 一键运行仓库内置的 8-Crate 零网络依赖审计（与 GitHub Actions 完全同源）
 ./tools/check-release-consistency.sh --check-zero-net
 ```
 
@@ -37,8 +39,8 @@ description: 诚实说明 Otoha v0.5.0 单守护进程重构后的 6-Crate 编�
 # 1. otoha-session 必须纯 std（输出应仅含自身 1 行）
 cargo tree -p otoha-session --locked
 
-# 2. 其余 5 个零网络 crate 严禁包含任何 HTTP/TLS/更新器依赖（命中即失败）
-for pkg in otoha-rt otoha-session otoha-storage otoha-protocol otoha-ctl otoha-studio; do
+# 2. 其余 7 个零网络 crate 严禁包含任何 HTTP/TLS/更新器依赖（命中即失败）
+for pkg in otoha-rt otoha-ui-renderer otoha-storage otoha-protocol otoha-svc otoha-ctl otoha-studio; do
   ! cargo tree -p "$pkg" --locked | grep -iE '\b(reqwest|hyper|rustls|native-tls|curl|ureq|surf|isahc|otoha-updater)\b'
 done
 ```
