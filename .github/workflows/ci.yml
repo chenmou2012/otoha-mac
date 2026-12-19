@@ -94,11 +94,13 @@ jobs:
     steps:
       - name: Install Arch build dependencies
         run: |
-          pacman -Syu --noconfirm --needed base-devel cmake ninja fcitx5 nlohmann-json wayland libxcb xcb-util-wm git rust
+          pacman -Syu --noconfirm --needed base-devel cmake ninja fcitx5 nlohmann-json wayland libxcb xcb-util-wm ttf-dejavu git rust
       - uses: actions/checkout@v4
       - name: Build otoha-session & otoha-ui-renderer static libraries
         run: cargo build --release --locked -p otoha-session -p otoha-ui-renderer
       - name: Configure, build and test fcitx5-otoha
+        env:
+          OTOHA_GIT_COMMIT: ${{ github.sha }}
         run: |
           cmake -S frontends/fcitx5 -B frontends/fcitx5/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -107,6 +109,8 @@ jobs:
           cmake --build frontends/fcitx5/build
           ctest --test-dir frontends/fcitx5/build --output-on-failure
       - name: Configure, build and test fcitx5-otoha-ui
+        env:
+          OTOHA_GIT_COMMIT: ${{ github.sha }}
         run: |
           cmake -S frontends/fcitx5-ui -B frontends/fcitx5-ui/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
