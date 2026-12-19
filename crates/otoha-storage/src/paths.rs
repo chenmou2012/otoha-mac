@@ -8,13 +8,7 @@ use std::path::{Path, PathBuf};
 
 /// 返回配置目录（`$XDG_CONFIG_HOME/otoha` 或 `~/.config/otoha`）。
 pub fn default_config_dir() -> PathBuf {
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
-        && !xdg.is_empty()
-    {
-        return PathBuf::from(xdg).join("otoha");
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".config/otoha")
+    otoha_protocol::paths::default_config_dir()
 }
 
 /// 返回默认主配置文件 `config.json` 路径（支持 `OTOHA_CONFIG_PATH`）。
@@ -42,18 +36,7 @@ pub fn default_data_dir() -> PathBuf {
 
 /// 返回本机运行态目录（`$XDG_STATE_HOME/otoha` 或 `~/.local/state/otoha`，支持 `OTOHA_STATE_DIR`）。
 pub fn default_state_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("OTOHA_STATE_DIR")
-        && !p.is_empty()
-    {
-        return PathBuf::from(p);
-    }
-    if let Ok(xdg) = std::env::var("XDG_STATE_HOME")
-        && !xdg.is_empty()
-    {
-        return PathBuf::from(xdg).join("otoha");
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".local/state/otoha")
+    otoha_protocol::paths::default_state_dir()
 }
 
 /// 返回更新控制面持久化运行态文件 `updater_state.json` 路径。
@@ -64,17 +47,11 @@ pub fn default_updater_state_path() -> PathBuf {
 /// 返回下载暂存目录（`$XDG_CACHE_HOME/otoha/updates` 或 `~/.cache/otoha/updates`，支持 `OTOHA_CACHE_DIR`）。
 pub fn default_updates_cache_dir() -> PathBuf {
     if let Ok(p) = std::env::var("OTOHA_CACHE_DIR")
-        && !p.is_empty()
+        && !p.trim().is_empty()
     {
-        return PathBuf::from(p);
+        return PathBuf::from(p.trim());
     }
-    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
-        && !xdg.is_empty()
-    {
-        return PathBuf::from(xdg).join("otoha/updates");
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".cache/otoha/updates")
+    otoha_protocol::paths::default_cache_dir().join("updates")
 }
 
 /// 返回每 OMP 绑定的外部 SAE 特征补丁受管根目录（支持 `OTOHA_SAE_PATCHES_DIR`）。

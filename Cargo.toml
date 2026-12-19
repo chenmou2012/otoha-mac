@@ -8,6 +8,7 @@ members = [
     "crates/otoha-storage",
     "crates/otoha-updater",
     "crates/otoha-runtime",
+    "crates/otoha-svc",
     "crates/otoha-ctl",
     "apps/studio/src-tauri",
 ]

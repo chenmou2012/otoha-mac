@@ -10,7 +10,10 @@
 
 use super::{
     archive::{ORP_ARCHIVE_LIMITS, extract_zstd_tar_to_dir},
-    manifest::{RUNTIME_VERSION, SemVer, is_valid_sha256_hex, validate_safe_rel_path},
+    manifest::{
+        RUNTIME_VERSION, SemVer, is_valid_sha256_hex, read_verified_complete_manifest_bytes,
+        validate_safe_rel_path,
+    },
     olp::is_valid_olp_id,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -333,40 +336,13 @@ pub fn read_and_verify_orp_dir(dir: &Path) -> Result<OrpManifest> {
 
 /// 支持自定义运行时版本边界的 ORP 目录校验器（便于单元测试）。
 pub fn read_and_verify_orp_dir_for_version(dir: &Path, runtime_ver: &str) -> Result<OrpManifest> {
-    let complete_path = dir.join("COMPLETE");
-    let manifest_path = dir.join("manifest.json");
-    let complete_meta = fs::symlink_metadata(&complete_path)
-        .context("缺少 ORP 提交锚点文件 COMPLETE")?;
-    ensure!(
-        complete_meta.file_type().is_file(),
-        "ORP COMPLETE 必须是普通文件（禁止符号链接或目录）"
-    );
-    ensure!(
-        complete_meta.len() <= 64 * 1024,
-        "ORP COMPLETE 超过 64 KiB 上限"
-    );
-    let m_meta = fs::symlink_metadata(&manifest_path)
-        .context("缺少 ORP 清单文件 manifest.json")?;
-    ensure!(
-        m_meta.file_type().is_file(),
-        "ORP manifest.json 必须是普通文件（禁止符号链接或目录）"
-    );
-    ensure!(
-        m_meta.len() <= MAX_ORP_MANIFEST_BYTES as u64,
-        "ORP manifest.json 超过 1 MiB 上限"
-    );
-    let manifest_bytes = fs::read(&manifest_path)?;
-    let manifest_sha = format!("{:x}", Sha256::digest(&manifest_bytes));
-    let complete_text = fs::read_to_string(&complete_path)?;
-    ensure!(
-        complete_text.lines().any(|l| l.trim() == ORP_COMPLETE_SPEC_LINE),
-        "ORP COMPLETE 缺少 {ORP_COMPLETE_SPEC_LINE}"
-    );
-    let expected_sha = format!("manifest_sha256={manifest_sha}");
-    ensure!(
-        complete_text.lines().any(|l| l.trim() == expected_sha),
-        "ORP COMPLETE 中 manifest_sha256 校验失败"
-    );
+    let manifest_bytes = read_verified_complete_manifest_bytes(
+        dir,
+        "ORP",
+        MAX_ORP_MANIFEST_BYTES,
+        ORP_COMPLETE_SPEC_LINE,
+        None,
+    )?;
 
     let manifest: OrpManifest =
         serde_json::from_slice(&manifest_bytes).context("解析 ORP manifest.json 失败")?;

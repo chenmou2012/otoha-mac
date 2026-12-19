@@ -215,38 +215,64 @@ pub async fn import_lexicon_pack(
     Ok(res)
 }
 
-#[tauri::command]
-pub async fn download_lexicon_pack(
-    app: AppHandle,
-    lexicon_id: String,
-    auto_enable: bool,
+async fn run_stream_rpc(
+    app: &AppHandle,
+    req: Value,
+    done_progress: Option<(&str, &str)>,
+    emit_state_changed: bool,
+    sync_tray: bool,
+    unwrap_snap: bool,
 ) -> Result<Value, String> {
     let app_prog = app.clone();
-    let res = ctl::rpc_stream(
-        json!({
-            "type": "updater_download_lexicon",
-            "lexicon_id": lexicon_id,
-            "auto_enable": auto_enable,
-            "stream": true,
-        }),
-        RPC_STREAM,
-        move |ev| {
-            let _ = app_prog.emit("otoha-update-progress", ev);
-        },
-    )
+    let res = ctl::rpc_stream(req, RPC_STREAM, move |ev| {
+        let _ = app_prog.emit("otoha-update-progress", ev);
+    })
     .await;
-    emit_progress_done(&app, "lexicon", &lexicon_id);
+    if let Some((kind, target_id)) = done_progress {
+        emit_progress_done(app, kind, target_id);
+    }
     match res {
         Ok(val) => {
-            let _ = app.emit("otoha-state-changed", ());
+            if emit_state_changed {
+                let _ = app.emit("otoha-state-changed", ());
+            }
             let _ = app.emit("otoha-updater-changed", ());
-            Ok(val)
+            if sync_tray {
+                sync_tray_async(app).await;
+            }
+            if unwrap_snap {
+                unwrap_snapshot(val)
+            } else {
+                Ok(val)
+            }
         }
         Err(e) => {
             let _ = app.emit("otoha-updater-changed", ());
             Err(e.to_string())
         }
     }
+}
+
+#[tauri::command]
+pub async fn download_lexicon_pack(
+    app: AppHandle,
+    lexicon_id: String,
+    auto_enable: bool,
+) -> Result<Value, String> {
+    run_stream_rpc(
+        &app,
+        json!({
+            "type": "updater_download_lexicon",
+            "lexicon_id": lexicon_id,
+            "auto_enable": auto_enable,
+            "stream": true,
+        }),
+        Some(("lexicon", &lexicon_id)),
+        true,
+        false,
+        false,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -290,32 +316,20 @@ pub async fn download_rule_pack(
     rule_id: String,
     auto_enable: bool,
 ) -> Result<Value, String> {
-    let app_prog = app.clone();
-    let res = ctl::rpc_stream(
+    run_stream_rpc(
+        &app,
         json!({
             "type": "updater_download_rule",
             "rule_id": rule_id,
             "auto_enable": auto_enable,
             "stream": true,
         }),
-        RPC_STREAM,
-        move |ev| {
-            let _ = app_prog.emit("otoha-update-progress", ev);
-        },
+        Some(("rule", &rule_id)),
+        true,
+        false,
+        false,
     )
-    .await;
-    emit_progress_done(&app, "rule", &rule_id);
-    match res {
-        Ok(val) => {
-            let _ = app.emit("otoha-state-changed", ());
-            let _ = app.emit("otoha-updater-changed", ());
-            Ok(val)
-        }
-        Err(e) => {
-            let _ = app.emit("otoha-updater-changed", ());
-            Err(e.to_string())
-        }
-    }
+    .await
 }
 
 #[tauri::command]
@@ -607,32 +621,20 @@ pub async fn preview_telemetry_payload() -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn check_updates_now(app: AppHandle) -> Result<Value, String> {
-    let app_prog = app.clone();
-    let res = ctl::rpc_stream(
+    run_stream_rpc(
+        &app,
         json!({
             "type": "updater_check_now",
             "force": true,
             "apply_auto": true,
             "stream": true,
         }),
-        RPC_STREAM,
-        move |ev| {
-            let _ = app_prog.emit("otoha-update-progress", ev);
-        },
+        None,
+        true,
+        true,
+        true,
     )
-    .await;
-    match res {
-        Ok(val) => {
-            let _ = app.emit("otoha-state-changed", ());
-            let _ = app.emit("otoha-updater-changed", ());
-            sync_tray_async(&app).await;
-            unwrap_snapshot(val)
-        }
-        Err(e) => {
-            let _ = app.emit("otoha-updater-changed", ());
-            Err(e.to_string())
-        }
-    }
+    .await
 }
 
 #[tauri::command]
@@ -641,32 +643,20 @@ pub async fn download_and_install_model(
     model_id: String,
     auto_switch: bool,
 ) -> Result<Value, String> {
-    let app_prog = app.clone();
-    let res = ctl::rpc_stream(
+    run_stream_rpc(
+        &app,
         json!({
             "type": "updater_download_model",
             "model_id": model_id,
             "auto_switch": auto_switch,
             "stream": true,
         }),
-        RPC_STREAM,
-        move |ev| {
-            let _ = app_prog.emit("otoha-update-progress", ev);
-        },
+        None,
+        true,
+        true,
+        true,
     )
-    .await;
-    match res {
-        Ok(val) => {
-            let _ = app.emit("otoha-state-changed", ());
-            let _ = app.emit("otoha-updater-changed", ());
-            sync_tray_async(&app).await;
-            unwrap_snapshot(val)
-        }
-        Err(e) => {
-            let _ = app.emit("otoha-updater-changed", ());
-            Err(e.to_string())
-        }
-    }
+    .await
 }
 
 #[tauri::command]
@@ -689,58 +679,19 @@ pub async fn unpin_model(app: AppHandle) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn download_app_update(app: AppHandle, version: String) -> Result<Value, String> {
-    let app_prog = app.clone();
-    let res = ctl::rpc_stream(
+    run_stream_rpc(
+        &app,
         json!({
             "type": "updater_download_app",
             "version": version,
             "stream": true,
         }),
-        RPC_STREAM,
-        move |ev| {
-            let _ = app_prog.emit("otoha-update-progress", ev);
-        },
+        None,
+        false,
+        true,
+        true,
     )
-    .await;
-    match res {
-        Ok(val) => {
-            let _ = app.emit("otoha-updater-changed", ());
-            sync_tray_async(&app).await;
-            unwrap_snapshot(val)
-        }
-        Err(e) => {
-            let _ = app.emit("otoha-updater-changed", ());
-            Err(e.to_string())
-        }
-    }
-}
-
-fn locate_otohactl_for_apply() -> std::path::PathBuf {
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let sibling = dir.join("otohactl");
-        if sibling.is_file() {
-            return sibling;
-        }
-    }
-    if let Ok(home) = std::env::var("OTOHA_HOME")
-        && !home.trim().is_empty()
-    {
-        let cand = std::path::PathBuf::from(home.trim()).join("current/bin/otohactl");
-        if cand.is_file() {
-            return cand;
-        }
-    }
-    if let Ok(home) = std::env::var("HOME")
-        && !home.is_empty()
-    {
-        let cand = std::path::PathBuf::from(&home).join(".otoha/current/bin/otohactl");
-        if cand.is_file() {
-            return cand;
-        }
-    }
-    std::path::PathBuf::from("otohactl")
+    .await
 }
 
 #[tauri::command]
@@ -773,7 +724,7 @@ pub async fn apply_app_update(app: AppHandle, version: String) -> Result<Value, 
     //    （绕开 otoha-worker.service 的 NoNewPrivileges=true 沙箱，使 KDE/GNOME Polkit 正常弹出一次授权框）
     let ver_for_apply = version.clone();
     let res = tokio::task::spawn_blocking(move || -> Result<Value, String> {
-        let ctl_bin = locate_otohactl_for_apply();
+        let ctl_bin = otoha_svc::service::locate_ctl_bin();
         let output = std::process::Command::new(&ctl_bin)
             .args([
                 "--json",
@@ -849,27 +800,50 @@ pub(crate) fn validate_external_url(url: &str) -> Result<&str, String> {
     Ok(trimmed)
 }
 
-#[tauri::command]
-pub async fn open_external_url(url: String) -> Result<Value, String> {
-    let trimmed = validate_external_url(&url)?;
+fn spawn_open(target: &std::ffi::OsStr, is_url: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let mut child = std::process::Command::new("open")
-        .arg(trimmed)
+        .arg(target)
         .spawn()
-        .map_err(|e| format!("无法调用 open 打开链接：{e}"))?;
+        .map_err(|e| {
+            format!(
+                "无法调用 open 打开{}：{e}",
+                if is_url { "链接" } else { "访达" }
+            )
+        })?;
     #[cfg(windows)]
-    let mut child = std::process::Command::new("rundll32")
-        .args(["url.dll,FileProtocolHandler", trimmed])
-        .spawn()
-        .map_err(|e| format!("无法打开外部链接：{e}"))?;
+    let mut child = if is_url {
+        std::process::Command::new("rundll32")
+            .arg("url.dll,FileProtocolHandler")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("无法打开外部链接：{e}"))?
+    } else {
+        std::process::Command::new("explorer")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("无法打开资源管理器：{e}"))?
+    };
     #[cfg(all(unix, not(target_os = "macos")))]
     let mut child = std::process::Command::new("xdg-open")
-        .arg(trimmed)
+        .arg(target)
         .spawn()
-        .map_err(|e| format!("无法调用 xdg-open 打开链接：{e}"))?;
+        .map_err(|e| {
+            format!(
+                "无法调用 xdg-open 打开{}：{e}",
+                if is_url { "链接" } else { "文件管理器" }
+            )
+        })?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<Value, String> {
+    let trimmed = validate_external_url(&url)?;
+    spawn_open(std::ffi::OsStr::new(trimmed), true)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -973,25 +947,7 @@ pub async fn open_share_card_dir(app: AppHandle) -> Result<Value, String> {
 }
 
 fn open_local_dir(dir: &Path) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let mut child = std::process::Command::new("open")
-        .arg(dir)
-        .spawn()
-        .map_err(|e| format!("无法打开访达：{e}"))?;
-    #[cfg(windows)]
-    let mut child = std::process::Command::new("explorer")
-        .arg(dir)
-        .spawn()
-        .map_err(|e| format!("无法打开资源管理器：{e}"))?;
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let mut child = std::process::Command::new("xdg-open")
-        .arg(dir)
-        .spawn()
-        .map_err(|e| format!("无法打开文件管理器：{e}"))?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    spawn_open(dir.as_os_str(), false)
 }
 
 #[tauri::command]

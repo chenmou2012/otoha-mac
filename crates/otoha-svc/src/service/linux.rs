@@ -8,6 +8,7 @@
 use super::{DEFAULT_UPDATE_POLL_INTERVAL_SECS, ServiceStatus, current_ctl_bin_string};
 use crate::ipc;
 use anyhow::{Context, Result, bail};
+use otoha_protocol::paths::{home_dir, otoha_home_dir, xdg_config_home, xdg_data_home};
 use std::{
     fs,
     os::unix::{fs::PermissionsExt, process::CommandExt},
@@ -23,7 +24,7 @@ pub const WORKER_UNIT: &str = "otoha-worker.service";
 const LEGACY_UPDATE_SERVICE_UNIT: &str = "otoha-update.service";
 const LEGACY_UPDATE_TIMER_UNIT: &str = "otoha-update.timer";
 
-fn is_executable_file(path: &Path) -> bool {
+pub fn is_executable_file(path: &Path) -> bool {
     path.metadata()
         .is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111) != 0)
 }
@@ -36,16 +37,7 @@ fn has_systemd_user_bus() -> bool {
 }
 
 fn user_systemd_dir() -> Option<PathBuf> {
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
-        && !xdg.is_empty()
-    {
-        return Some(PathBuf::from(xdg).join("systemd/user"));
-    }
-    let home = std::env::var("HOME").ok()?;
-    if home.is_empty() {
-        return None;
-    }
-    Some(PathBuf::from(home).join(".config/systemd/user"))
+    xdg_config_home().map(|d| d.join("systemd/user"))
 }
 
 fn system_unit_exists(unit: &str) -> bool {
@@ -107,18 +99,7 @@ fn run_systemctl(args: &[&str]) -> Result<()> {
 
 /// 返回 `~/.otoha/current/bin/<name>` 稳定软链路径（若存在且可执行），避免 systemd 单元锁死在单个版本号目录。
 fn stable_otoha_current_bin(name: &str) -> Option<PathBuf> {
-    let base = if let Ok(custom) = std::env::var("OTOHA_HOME")
-        && !custom.trim().is_empty()
-    {
-        PathBuf::from(custom.trim())
-    } else {
-        let home = std::env::var("HOME").ok()?;
-        if home.is_empty() {
-            return None;
-        }
-        PathBuf::from(home).join(".otoha")
-    };
-    let cand = base.join("current/bin").join(name);
+    let cand = otoha_home_dir()?.join("current/bin").join(name);
     if is_executable_file(&cand) {
         Some(cand)
     } else {
@@ -126,55 +107,60 @@ fn stable_otoha_current_bin(name: &str) -> Option<PathBuf> {
     }
 }
 
-/// 按优先级查找 Linux `otoha-runtime` 可执行文件。
-pub fn locate_runtime_bin() -> Result<PathBuf> {
-    if let Ok(env_bin) = std::env::var("OTOHA_RUNTIME_BIN")
-        && !env_bin.is_empty()
+/// 按统一优先级查找 Linux Otoha 同组可执行文件（检查可执行位，支持 `OTOHA_HOME` 与 `PATH`）。
+pub fn locate_bin(name: &str, env_override: Option<&str>) -> Result<PathBuf> {
+    if let Some(var) = env_override
+        && let Ok(env_bin) = std::env::var(var)
+        && !env_bin.trim().is_empty()
     {
-        let p = PathBuf::from(&env_bin);
+        let p = PathBuf::from(env_bin.trim());
         if is_executable_file(&p) {
             return Ok(p);
         }
-        bail!("OTOHA_RUNTIME_BIN 指向的可执行文件不存在：{env_bin}");
+        bail!("{var} 指向的可执行文件不存在或不可执行：{env_bin}");
     }
-    if let Some(stable) = stable_otoha_current_bin("otoha-runtime") {
+    if let Some(stable) = stable_otoha_current_bin(name) {
         return Ok(stable);
     }
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        let adjacent = dir.join("otoha-runtime");
+        let adjacent = dir.join(name);
         if is_executable_file(&adjacent) {
             return Ok(adjacent);
         }
     }
-    if let Ok(home) = std::env::var("HOME")
-        && !home.is_empty()
-    {
-        let local_bin = PathBuf::from(home).join(".local/bin/otoha-runtime");
+    if let Some(home) = home_dir() {
+        let local_bin = home.join(".local/bin").join(name);
         if is_executable_file(&local_bin) {
             return Ok(local_bin);
         }
     }
-    for cand in [
-        "/usr/lib/otoha/otoha-runtime",
-        "/usr/lib64/otoha/otoha-runtime",
-        "/usr/bin/otoha-runtime",
+    for dir in [
+        "/usr/lib/otoha",
+        "/usr/lib64/otoha",
+        "/usr/local/bin",
+        "/usr/bin",
     ] {
-        let p = PathBuf::from(cand);
+        let p = Path::new(dir).join(name);
         if is_executable_file(&p) {
             return Ok(p);
         }
     }
     if let Some(path_var) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path_var) {
-            let cand = dir.join("otoha-runtime");
+            let cand = dir.join(name);
             if is_executable_file(&cand) {
                 return Ok(cand);
             }
         }
     }
-    Ok(PathBuf::from("otoha-runtime"))
+    Ok(PathBuf::from(name))
+}
+
+/// 按优先级查找 Linux `otoha-runtime` 可执行文件。
+pub fn locate_runtime_bin() -> Result<PathBuf> {
+    locate_bin("otoha-runtime", Some("OTOHA_RUNTIME_BIN"))
 }
 
 fn using_custom_runtime_override(ep: &str) -> bool {
@@ -537,7 +523,7 @@ pub(crate) fn should_use_kwin_wayland_restart(info: &Fcitx5ProcInfo) -> bool {
     is_kde && is_wayland
 }
 
-fn command_in_path(name: &str) -> bool {
+pub fn command_in_path(name: &str) -> bool {
     // 直接遍历 PATH 查找可执行文件，不依赖部分精简发行版未预装的外部 `which` 命令。
     let Some(path_var) = std::env::var_os("PATH") else {
         return false;
@@ -547,18 +533,7 @@ fn command_in_path(name: &str) -> bool {
 
 fn read_kwinrc_input_method_or_default() -> String {
     let default_im = "/usr/share/applications/org.fcitx.Fcitx5.desktop".to_owned();
-    let cfg_path = std::env::var("XDG_CONFIG_HOME")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .filter(|s| !s.is_empty())
-                .map(|h| PathBuf::from(h).join(".config"))
-        })
-        .map(|d| d.join("kwinrc"));
-    let Some(path) = cfg_path else {
+    let Some(path) = xdg_config_home().map(|d| d.join("kwinrc")) else {
         return default_im;
     };
     fs::read_to_string(path)
@@ -695,11 +670,12 @@ fn locate_installed_libotoha_so(mapped_path: Option<&str>) -> Option<PathBuf> {
             return Some(pb);
         }
     }
-    let home = std::env::var("HOME").ok().filter(|s| !s.is_empty());
     let mut candidates = Vec::new();
-    if let Some(h) = &home {
-        candidates.push(PathBuf::from(h).join(".otoha/fcitx5/libotoha.so"));
-        candidates.push(PathBuf::from(h).join(".local/lib/fcitx5/libotoha.so"));
+    if let Some(otoha_home) = otoha_home_dir() {
+        candidates.push(otoha_home.join("fcitx5/libotoha.so"));
+    }
+    if let Some(h) = home_dir() {
+        candidates.push(h.join(".local/lib/fcitx5/libotoha.so"));
     }
     for sys in [
         "/usr/lib/fcitx5/libotoha.so",
@@ -833,17 +809,7 @@ pub fn collect_linux_fcitx5_doctor_checks() -> Vec<serde_json::Value> {
     }
 
     // 3. Fcitx5 官方主题（otoha-light / otoha-dark）部署与注解字号配置状态
-    let user_theme_root = std::env::var("XDG_DATA_HOME")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .filter(|s| !s.is_empty())
-                .map(|h| PathBuf::from(h).join(".local/share"))
-        })
-        .map(|d| d.join("fcitx5/themes"));
+    let user_theme_root = xdg_data_home().map(|d| d.join("fcitx5/themes"));
     let sys_theme_root = PathBuf::from("/usr/share/fcitx5/themes");
 
     let mut installed_sources = Vec::new();

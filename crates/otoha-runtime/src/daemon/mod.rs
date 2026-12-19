@@ -272,7 +272,7 @@ pub fn serve(target: &str, endpoint: String) -> Result<()> {
         crate::trace::default_trace_dir(),
         &initial_cfg,
     ));
-    let updater = Arc::new(UpdaterService::new(endpoint.clone(), config_store.clone())?);
+    let updater = Arc::new(UpdaterService::new(config_store.clone())?);
     let async_rt = Arc::new(
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)

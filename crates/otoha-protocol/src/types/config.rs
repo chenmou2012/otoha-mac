@@ -435,15 +435,10 @@ impl RuntimeConfig {
             let mut out: Vec<String> = Vec::new();
             for raw in items.drain(..) {
                 let s = raw.trim().to_owned();
-                let ok = (2..=64).contains(&s.len())
-                    && s.as_bytes()[0].is_ascii_lowercase().then_some(()).or_else(|| {
-                        s.as_bytes()[0].is_ascii_digit().then_some(())
-                    }).is_some()
-                    && s.bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
-                    && !s.ends_with('.')
-                    && !s.contains("..");
-                if ok && !out.iter().any(|x| x == &s) && out.len() < 64 {
+                if crate::validation::is_valid_pack_id(&s)
+                    && !out.iter().any(|x| x == &s)
+                    && out.len() < 64
+                {
                     out.push(s);
                 }
             }
@@ -452,14 +447,7 @@ impl RuntimeConfig {
         sanitize_pack_ids(&mut self.enabled_lexicon_packs);
         sanitize_pack_ids(&mut self.enabled_rule_packs);
         self.rule_pack_settings.retain(|rid, kv| {
-            let ok = (2..=64).contains(&rid.len())
-                && !rid.contains("..")
-                && rid.bytes().all(|b| {
-                    b.is_ascii_lowercase()
-                        || b.is_ascii_digit()
-                        || matches!(b, b'.' | b'_' | b'-')
-                });
-            if !ok {
+            if !crate::validation::is_valid_pack_id(rid) {
                 return false;
             }
             kv.retain(|k, _| {

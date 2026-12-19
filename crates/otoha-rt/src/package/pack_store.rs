@@ -6,6 +6,7 @@
 use crate::{
     engine::rules::OrpScriptHealth,
     package::{
+        archive::{copy_dir_safe, swap_dir_atomic_with_backup},
         olp::{
             OlpLoadMode, OlpManifest, OlpRole, extract_olp_to_dir, is_valid_olp_id,
             read_and_verify_olp_dir,
@@ -114,87 +115,19 @@ const MAX_COPY_DIR_DEPTH: usize = 32;
 const MAX_COPY_DIR_ENTRIES: usize = 4096;
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
-    let src_canon = fs::canonicalize(src)
-        .with_context(|| format!("解析源包目录规范路径失败：{}", src.display()))?;
-    fs::create_dir_all(dst)?;
-    let dst_canon = fs::canonicalize(dst)
-        .with_context(|| format!("解析暂存目录规范路径失败：{}", dst.display()))?;
-    ensure!(
-        !dst_canon.starts_with(&src_canon),
-        "源目录不能包含目标安装目录（{} -> {}）",
-        src.display(),
-        dst.display()
-    );
-    let mut copied_entries = 0usize;
-    copy_dir_recursive_inner(&src_canon, &dst_canon, 0, &mut copied_entries)
-}
-
-fn copy_dir_recursive_inner(
-    src: &Path,
-    dst: &Path,
-    depth: usize,
-    copied_entries: &mut usize,
-) -> Result<()> {
-    ensure!(
-        depth <= MAX_COPY_DIR_DEPTH,
-        "源包目录层级超过安全上限（{MAX_COPY_DIR_DEPTH}）"
-    );
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if let Some(s) = name.to_str()
-            && (s.starts_with(".staging-") || s.starts_with(".bak-"))
-        {
-            continue;
-        }
-        *copied_entries += 1;
-        ensure!(
-            *copied_entries <= MAX_COPY_DIR_ENTRIES,
-            "源包目录条目数超过安全上限（{MAX_COPY_DIR_ENTRIES}）"
-        );
-        let ft = entry.file_type()?;
-        ensure!(
-            !ft.is_symlink(),
-            "拒绝复制包含符号链接的目录条目：{}",
-            entry.path().display()
-        );
-        let to = dst.join(&name);
-        if ft.is_dir() {
-            copy_dir_recursive_inner(&entry.path(), &to, depth + 1, copied_entries)?;
-        } else if ft.is_file() {
-            fs::copy(entry.path(), &to)?;
-        }
-    }
-    Ok(())
+    copy_dir_safe(
+        src,
+        dst,
+        MAX_COPY_DIR_DEPTH,
+        MAX_COPY_DIR_ENTRIES,
+        true,
+        &[".staging-", ".bak-"],
+    )
 }
 
 /// 原子替换目标目录（若旧目录存在则先移至同级临时备份，替换失败时自动回滚）。
 fn swap_staged_dir(staged: &Path, target: &Path) -> Result<()> {
-    let parent = target
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("目标目录缺少父路径"))?;
-    let seq = STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
-    let backup = parent.join(format!(".bak-{}-{seq}", std::process::id()));
-    let had_old = target.exists();
-    if had_old {
-        fs::rename(target, &backup)
-            .with_context(|| format!("备份旧包目录失败：{}", target.display()))?;
-    }
-    match fs::rename(staged, target) {
-        Ok(()) => {
-            if had_old {
-                let _ = fs::remove_dir_all(&backup);
-            }
-            Ok(())
-        }
-        Err(e) => {
-            if had_old {
-                let _ = fs::rename(&backup, target);
-            }
-            Err(e).with_context(|| format!("原子切换包目录失败：{}", target.display()))
-        }
-    }
+    swap_dir_atomic_with_backup(staged, target, ".bak-")
 }
 
 fn dir_total_size(dir: &Path) -> u64 {
@@ -538,12 +471,11 @@ pub fn list_installed_rule_packs(
     out
 }
 
-/// 安全移除受管目录中的指定 OLP 词库包。
-pub fn remove_lexicon_pack(lexicons_dir: &Path, lexicon_id: &str) -> Result<bool> {
-    if !is_valid_olp_id(lexicon_id) {
-        bail!("非法 lexicon_id：{lexicon_id}");
+fn remove_pack_dir(root_dir: &Path, pack_id: &str, id_label: &str) -> Result<bool> {
+    if !is_valid_olp_id(pack_id) {
+        bail!("非法 {id_label}：{pack_id}");
     }
-    let target = lexicons_dir.join(lexicon_id);
+    let target = root_dir.join(pack_id);
     if !target.exists() {
         return Ok(false);
     }
@@ -553,19 +485,14 @@ pub fn remove_lexicon_pack(lexicons_dir: &Path, lexicon_id: &str) -> Result<bool
     Ok(true)
 }
 
+/// 安全移除受管目录中的指定 OLP 词库包。
+pub fn remove_lexicon_pack(lexicons_dir: &Path, lexicon_id: &str) -> Result<bool> {
+    remove_pack_dir(lexicons_dir, lexicon_id, "lexicon_id")
+}
+
 /// 安全移除受管目录中的指定 ORP 规则包。
 pub fn remove_rule_pack(rules_dir: &Path, rule_id: &str) -> Result<bool> {
-    if !is_valid_olp_id(rule_id) {
-        bail!("非法 rule_id：{rule_id}");
-    }
-    let target = rules_dir.join(rule_id);
-    if !target.exists() {
-        return Ok(false);
-    }
-    let meta = fs::symlink_metadata(&target)?;
-    ensure!(!meta.file_type().is_symlink(), "拒绝删除符号链接目录");
-    fs::remove_dir_all(&target)?;
-    Ok(true)
+    remove_pack_dir(rules_dir, rule_id, "rule_id")
 }
 
 #[cfg(test)]

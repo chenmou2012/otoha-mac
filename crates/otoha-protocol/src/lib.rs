@@ -4,11 +4,15 @@
 //! 作为 `otoha-runtime` 与 `otoha-ctl` 的单一协议事实来源，避免多端重复维护结构体与传输实现。
 
 pub mod client;
+pub mod error_code;
 pub mod fs_util;
 pub mod lock;
 pub mod messages;
+pub mod paths;
 pub mod types;
+pub mod validation;
 
 pub use client::{client_roundtrip, client_roundtrip_stream, default_endpoint};
+pub use error_code::ErrorCode;
 pub use messages::*;
 pub use types::*;

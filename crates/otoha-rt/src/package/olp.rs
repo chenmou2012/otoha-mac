@@ -5,12 +5,12 @@
 use super::{
     archive::{OLP_ARCHIVE_LIMITS, extract_zstd_tar_to_dir},
     manifest::{
-        LexiconPolicy, RUNTIME_VERSION, SemVer, is_valid_sha256_hex, validate_safe_rel_path,
+        LexiconPolicy, RUNTIME_VERSION, SemVer, is_valid_sha256_hex,
+        read_verified_complete_manifest_bytes, validate_safe_rel_path,
     },
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs,
@@ -139,23 +139,9 @@ pub struct OlpManifest {
     pub metadata: OlpMetadata,
 }
 
-/// 校验 `lexicon_id` / `rule_id` 是否满足 `^[a-z0-9][a-z0-9._-]{1,63}$`，
-/// 并拦截尾随点与 Windows 保留设备名以确保跨平台目录落盘安全。
+/// 校验 `lexicon_id` / `rule_id` 是否满足 `^[a-z0-9][a-z0-9._-]{1,63}$`（委托 `otoha_protocol::validation::is_valid_pack_id`）。
 pub fn is_valid_olp_id(id: &str) -> bool {
-    let bytes = id.as_bytes();
-    if bytes.len() < 2 || bytes.len() > 64 {
-        return false;
-    }
-    if !matches!(bytes[0], b'a'..=b'z' | b'0'..=b'9') {
-        return false;
-    }
-    if !bytes[1..]
-        .iter()
-        .all(|&b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-'))
-    {
-        return false;
-    }
-    super::manifest::is_valid_model_id(id)
+    otoha_protocol::validation::is_valid_pack_id(id)
 }
 
 /// 流式安全解包 `.olp`（`tar + zstd`）到目标空目录。
@@ -278,40 +264,13 @@ pub fn read_and_verify_olp_dir_for_version(
     dir: &Path,
     runtime_ver: &str,
 ) -> Result<(OlpManifest, PathBuf)> {
-    let complete_path = dir.join("COMPLETE");
-    let manifest_path = dir.join("manifest.json");
-    let complete_meta = fs::symlink_metadata(&complete_path)
-        .context("缺少 OLP 提交锚点文件 COMPLETE")?;
-    ensure!(
-        complete_meta.file_type().is_file(),
-        "OLP COMPLETE 必须是普通文件（禁止符号链接或目录）"
-    );
-    ensure!(
-        complete_meta.len() <= 64 * 1024,
-        "OLP COMPLETE 超过 64 KiB 上限"
-    );
-    let meta = fs::symlink_metadata(&manifest_path)
-        .context("缺少 OLP 清单文件 manifest.json")?;
-    ensure!(
-        meta.file_type().is_file(),
-        "OLP manifest.json 必须是普通文件（禁止符号链接或目录）"
-    );
-    ensure!(
-        meta.len() <= MAX_OLP_MANIFEST_BYTES as u64,
-        "OLP manifest.json 超过 4 MiB 上限"
-    );
-    let manifest_bytes = fs::read(&manifest_path)?;
-    let manifest_sha = format!("{:x}", Sha256::digest(&manifest_bytes));
-    let complete_text = fs::read_to_string(&complete_path)?;
-    ensure!(
-        complete_text.lines().any(|l| l.trim() == OLP_COMPLETE_SPEC_LINE),
-        "OLP COMPLETE 缺少 {OLP_COMPLETE_SPEC_LINE}"
-    );
-    let expected_sha_line = format!("manifest_sha256={manifest_sha}");
-    ensure!(
-        complete_text.lines().any(|l| l.trim() == expected_sha_line),
-        "OLP COMPLETE 中 manifest_sha256 校验失败"
-    );
+    let manifest_bytes = read_verified_complete_manifest_bytes(
+        dir,
+        "OLP",
+        MAX_OLP_MANIFEST_BYTES,
+        OLP_COMPLETE_SPEC_LINE,
+        None,
+    )?;
 
     let manifest: OlpManifest =
         serde_json::from_slice(&manifest_bytes).context("解析 OLP manifest.json 失败")?;
@@ -337,6 +296,7 @@ pub fn read_and_verify_olp_dir_for_version(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
 
     #[test]
     fn olp_id_rejects_windows_reserved_and_trailing_dot() {

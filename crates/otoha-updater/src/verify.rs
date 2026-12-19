@@ -13,6 +13,11 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use chrono::{DateTime, Utc};
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use otoha_protocol::validation::{is_valid_model_id, is_valid_pack_id, is_valid_sha256_hex};
+use otoha_storage::pgp_common::{
+    format_fingerprint_hex, is_key_expired, is_subkey_revoked, latest_primary_self_sig,
+    latest_subkey_binding,
+};
 use pgp::{
     composed::{Deserializable, DetachedSignature, SignedPublicKey},
     packet::SignatureType,
@@ -109,75 +114,14 @@ fn is_safe_filename(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-/// 严格校验在线目录中的模型标识（拦截路径分隔符、尾随点、控制字符及 Windows 保留设备名）。
+/// 严格校验在线目录中的模型标识（委托 `otoha_protocol::validation::is_valid_model_id`）。
 pub(crate) fn is_safe_model_id(id: &str) -> bool {
-    if id.is_empty() || id.len() > 128 {
-        return false;
-    }
-    if id.starts_with('.') || id.ends_with('.') || id.starts_with(' ') || id.ends_with(' ') {
-        return false;
-    }
-    if id.bytes().any(|b| {
-        b < 0x20
-            || b == 0x7f
-            || matches!(
-                b,
-                b'/' | b'\\' | b':' | b'*' | b'?' | b'"' | b'<' | b'>' | b'|'
-            )
-    }) {
-        return false;
-    }
-    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
-    !matches!(
-        stem.as_str(),
-        "CON"
-            | "PRN"
-            | "AUX"
-            | "NUL"
-            | "COM1"
-            | "COM2"
-            | "COM3"
-            | "COM4"
-            | "COM5"
-            | "COM6"
-            | "COM7"
-            | "COM8"
-            | "COM9"
-            | "LPT1"
-            | "LPT2"
-            | "LPT3"
-            | "LPT4"
-            | "LPT5"
-            | "LPT6"
-            | "LPT7"
-            | "LPT8"
-            | "LPT9"
-    )
+    is_valid_model_id(id)
 }
 
-/// 严格校验 OLP / ORP 包标识（`^[a-z0-9][a-z0-9._-]{1,63}$` 且拦截尾随点、双点与 Windows 保留名）。
+/// 严格校验 OLP / ORP 包标识（委托 `otoha_protocol::validation::is_valid_pack_id`）。
 pub(crate) fn is_safe_pack_id(id: &str) -> bool {
-    let bytes = id.as_bytes();
-    if !(2..=64).contains(&bytes.len()) {
-        return false;
-    }
-    if !(bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit()) {
-        return false;
-    }
-    if !bytes[1..]
-        .iter()
-        .all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
-    {
-        return false;
-    }
-    if id.contains("..") {
-        return false;
-    }
-    is_safe_model_id(id)
-}
-
-fn is_valid_sha256_hex(hex: &str) -> bool {
-    hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    is_valid_pack_id(id)
 }
 
 fn verify_ed25519_envelope(
@@ -215,15 +159,6 @@ fn verify_ed25519_envelope(
     })
 }
 
-fn is_key_expired(created_secs: u32, key_exp: Option<pgp::types::Duration>, now_secs: u64) -> bool {
-    match key_exp {
-        Some(dur) if dur.as_secs() > 0 => {
-            u64::from(created_secs).saturating_add(u64::from(dur.as_secs())) < now_secs
-        }
-        _ => false,
-    }
-}
-
 fn verify_openpgp_envelope(
     envelope: &SignedCatalogEnvelope,
     trusted_pgp_keys: &BTreeMap<String, String>,
@@ -238,13 +173,7 @@ fn verify_openpgp_envelope(
     let (pubkey, _) = SignedPublicKey::from_string(armored_pub)
         .map_err(|e| anyhow!("解析内置 OpenPGP 公钥失败：{e}"))?;
 
-    let actual_fpr: String = pubkey
-        .primary_key
-        .fingerprint()
-        .as_bytes()
-        .iter()
-        .map(|b| format!("{b:02X}"))
-        .collect();
+    let actual_fpr = format_fingerprint_hex(pubkey.primary_key.fingerprint().as_bytes());
     if actual_fpr != expected_fpr {
         return Err(anyhow::Error::new(UpdaterError::signature_invalid(format!(
             "内置 OpenPGP 公钥指纹不匹配（预期 {expected_fpr}，实际 {actual_fpr}）"
@@ -263,57 +192,7 @@ fn verify_openpgp_envelope(
 
     let now_secs = Utc::now().timestamp().max(0) as u64;
     let primary_created = pubkey.primary_key.created_at().as_secs();
-    let primary_fp = pubkey.primary_key.fingerprint();
-    let primary_kid = pubkey.primary_key.legacy_key_id();
-
-    let is_primary_self_sig = |sig: &pgp::packet::Signature| -> bool {
-        let valid_type = matches!(
-            sig.typ(),
-            Some(
-                SignatureType::Key
-                    | SignatureType::CertGeneric
-                    | SignatureType::CertPersona
-                    | SignatureType::CertCasual
-                    | SignatureType::CertPositive
-            )
-        );
-        if !valid_type {
-            return false;
-        }
-        let fprs = sig.issuer_fingerprint();
-        if !fprs.is_empty() {
-            return fprs.iter().any(|fp| fp.as_bytes() == primary_fp.as_bytes());
-        }
-        sig.issuer_key_id().iter().any(|kid| **kid == primary_kid)
-    };
-
-    // 仅从主密钥自身签发的自签名中检索过期时间与能力标志（过滤外部第三方背书签名，防止绕过过期或污染能力位）
-    let latest_direct_self_sig = pubkey
-        .details
-        .direct_signatures
-        .iter()
-        .filter(|s| is_primary_self_sig(s))
-        .max_by_key(|s| s.created().map_or(0, |t| t.as_secs()));
-    let latest_uid_self_sig = pubkey
-        .details
-        .users
-        .iter()
-        .flat_map(|u| u.signatures.iter())
-        .filter(|s| is_primary_self_sig(s))
-        .max_by_key(|s| s.created().map_or(0, |t| t.as_secs()));
-    let latest_primary_self_sig = match (latest_direct_self_sig, latest_uid_self_sig) {
-        (Some(direct), Some(uid)) => {
-            if uid.created().map_or(0, |t| t.as_secs()) > direct.created().map_or(0, |t| t.as_secs())
-            {
-                Some(uid)
-            } else {
-                Some(direct)
-            }
-        }
-        (Some(direct), None) => Some(direct),
-        (None, Some(uid)) => Some(uid),
-        (None, None) => None,
-    };
+    let latest_primary_self_sig = latest_primary_self_sig(&pubkey);
     if let Some(psig) = latest_primary_self_sig
         && is_key_expired(primary_created, psig.key_expiration_time(), now_secs)
     {
@@ -346,19 +225,10 @@ fn verify_openpgp_envelope(
 
     // 1. 优先尝试已绑定、未吊销、未过期且具备签名能力的子密钥
     for subkey in &pubkey.public_subkeys {
-        let revoked = subkey
-            .signatures
-            .iter()
-            .any(|s| s.typ() == Some(SignatureType::SubkeyRevocation));
-        if revoked {
+        if is_subkey_revoked(&subkey.signatures) {
             continue;
         }
-        let latest_binding = subkey
-            .signatures
-            .iter()
-            .filter(|s| s.typ() == Some(SignatureType::SubkeyBinding))
-            .max_by_key(|s| s.created().map_or(0, |t| t.as_secs()));
-        let Some(binding) = latest_binding else {
+        let Some(binding) = latest_subkey_binding(&subkey.signatures) else {
             continue;
         };
         if !binding.key_flags().sign() {

@@ -234,7 +234,6 @@ async fn opt_in_gate_ed25519_verification_mirror_fallback_and_pinning_work() {
         String::new(),
     ));
     let svc = UpdaterService::new_custom(
-        tmp.join("offline.sock").to_string_lossy().into_owned(),
         cfg_store,
         tmp.join("updater_state.json"),
         tmp.join("cache"),
@@ -559,7 +558,6 @@ fn legacy_studio_updater_splits_into_config_and_state() {
         String::new(),
     ));
     let svc = UpdaterService::new_custom(
-        tmp.join("offline.sock").to_string_lossy().into_owned(),
         cfg_store,
         state_path.clone(),
         tmp.join("cache"),
@@ -687,13 +685,11 @@ async fn poller_cycle_releases_busy_state_and_classifies_errors() {
     *env_slot.lock().unwrap() = make_signed_envelope(&signing_key, "k1", cat);
 
     let tmp = std::env::temp_dir().join(format!("otoha-wf-lock-{}", uuid::Uuid::new_v4()));
-    let ep = tmp.join("offline.sock").to_string_lossy().into_owned();
     let cfg_store = Arc::new(otoha_storage::config::ConfigStore::load(
         tmp.join("config.json"),
         String::new(),
     ));
     let svc = UpdaterService::new_custom(
-        ep.clone(),
         cfg_store,
         tmp.join("updater_state.json"),
         tmp.join("cache"),
@@ -1013,7 +1009,6 @@ fn catalog_olp_orp_verification_and_auto_pack_upgrade_selection_work() {
         String::new(),
     ));
     let svc = UpdaterService::new_custom(
-        String::new(),
         cfg_store,
         tmp_dir.join("state.json"),
         tmp_dir.join("cache"),
@@ -1103,7 +1098,6 @@ async fn cached_catalog_downloads_respect_offline_consent_gate() {
         String::new(),
     ));
     let svc = UpdaterService::new_custom(
-        tmp.join("offline.sock").to_string_lossy().into_owned(),
         cfg_store,
         tmp.join("updater_state.json"),
         tmp.join("cache"),

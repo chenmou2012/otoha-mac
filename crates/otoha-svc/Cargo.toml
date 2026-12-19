@@ -1,0 +1,15 @@
+[package]
+name = "otoha-svc"
+version = "0.5.0-rc.2"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Otoha 音羽输入法零网络宿主机服务托管、Unix Socket IPC 客户端、二进制定位与桌面通知库"
+
+[dependencies]
+anyhow = "1"
+otoha-protocol = { path = "../otoha-protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

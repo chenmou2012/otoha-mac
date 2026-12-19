@@ -24,7 +24,7 @@ pub fn shutdown_worker(endpoint: &str) -> Result<Value> {
     )
 }
 
-/// 将单次 RPC 请求发送至 `otoha-runtime` 并将连接失败统一映射为 `RUNTIME_OFFLINE`，业务失败映射为对应错误码。
+/// 将单次 RPC 请求发送至 `otoha-runtime` 并将连接失败统一映射为 `RUNTIME_OFFLINE`，业务失败保留结构化错误码。
 pub fn call_rpc(endpoint: &str, req: &Value, timeout: Duration) -> CtlResult<Value> {
     let val = roundtrip(endpoint, req, timeout).map_err(|e| {
         CtlError::runtime_offline(format!(
@@ -34,7 +34,7 @@ pub fn call_rpc(endpoint: &str, req: &Value, timeout: Duration) -> CtlResult<Val
     check_reply_ok(val)
 }
 
-/// 发送支持流式进度回推的 RPC 请求（每条 `progress` 事件实时回调 `on_progress`）。
+/// 发送支持流式进度回推的 RPC 请求（每条 `progress` 事件反序列化为强类型 `UpdateProgressEvent`）。
 pub fn call_rpc_stream<F>(
     endpoint: &str,
     req: &Value,
@@ -44,12 +44,24 @@ pub fn call_rpc_stream<F>(
 where
     F: FnMut(UpdateProgressEvent),
 {
-    let val = roundtrip_stream(endpoint, req, timeout, |ev| {
+    call_rpc_stream_raw(endpoint, req, timeout, |ev| {
         if let Ok(parsed) = serde_json::from_value::<UpdateProgressEvent>(ev) {
             on_progress(parsed);
         }
     })
-    .map_err(|e| {
+}
+
+/// 发送支持流式进度回推的 RPC 请求并直接透传原始 JSON 进度事件（供 Tauri 前端事件转发使用）。
+pub fn call_rpc_stream_raw<F>(
+    endpoint: &str,
+    req: &Value,
+    timeout: Duration,
+    on_progress: F,
+) -> CtlResult<Value>
+where
+    F: FnMut(Value),
+{
+    let val = roundtrip_stream(endpoint, req, timeout, on_progress).map_err(|e| {
         CtlError::runtime_offline(format!(
             "无法连接本地 otoha-runtime 守护进程（{endpoint}）：{e}"
         ))
@@ -62,18 +74,10 @@ fn check_reply_ok(val: Value) -> CtlResult<Value> {
         let msg = val
             .get("error")
             .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
             .unwrap_or("守护进程返回未知错误")
             .to_owned();
-        let code = match val.get("code").and_then(Value::as_str) {
-            Some("INVALID_ARGUMENT") => ErrorCode::InvalidArgument,
-            Some("RUNTIME_OFFLINE") => ErrorCode::RuntimeOffline,
-            Some("TASK_BUSY") => ErrorCode::TaskBusy,
-            Some("CONSENT_REQUIRED") => ErrorCode::ConsentRequired,
-            Some("SIGNATURE_INVALID") => ErrorCode::SignatureInvalid,
-            Some("NETWORK_ERROR") => ErrorCode::NetworkError,
-            Some("UNSUPPORTED_PLATFORM") => ErrorCode::UnsupportedPlatform,
-            _ => ErrorCode::InternalError,
-        };
+        let code = ErrorCode::from_json_value(val.get("code"));
         return Err(CtlError::new(code, msg));
     }
     Ok(val)

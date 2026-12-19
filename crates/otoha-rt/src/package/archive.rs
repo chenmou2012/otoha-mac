@@ -282,29 +282,9 @@ impl StagedModelDir {
     /// 将暂存目录原子落盘到最终模型目录；若目标已存在则先移至同级备份并在失败时回滚。
     pub fn persist_to(mut self, dst: &Path) -> Result<()> {
         ensure!(self.temp, "非临时暂存目录不能调用 persist_to");
-        let backup = if dst.exists() {
-            let parent = dst.parent().context("目标模型目录缺少父目录")?;
-            let bk = parent.join(format!(".omp-backup-{}", uuid::Uuid::new_v4()));
-            fs::rename(dst, &bk)?;
-            Some(bk)
-        } else {
-            None
-        };
-        match fs::rename(&self.path, dst) {
-            Ok(()) => {
-                self.temp = false;
-                if let Some(bk) = backup {
-                    let _ = fs::remove_dir_all(&bk);
-                }
-                Ok(())
-            }
-            Err(e) => {
-                if let Some(bk) = backup {
-                    let _ = fs::rename(&bk, dst);
-                }
-                Err(e.into())
-            }
-        }
+        swap_dir_atomic_with_backup(&self.path, dst, ".omp-backup-")?;
+        self.temp = false;
+        Ok(())
     }
 }
 
@@ -316,43 +296,132 @@ impl Drop for StagedModelDir {
     }
 }
 
-fn copy_dir_flat_safe(src: &Path, dst: &Path) -> Result<()> {
-    let mut total_count = 0usize;
-    copy_dir_flat_safe_inner(src, dst, &mut total_count, 0)
+/// 原子替换目标目录（若旧目录存在则先移至同级临时备份，替换失败时自动回滚）。
+pub(crate) fn swap_dir_atomic_with_backup(
+    staged: &Path,
+    target: &Path,
+    backup_prefix: &str,
+) -> Result<()> {
+    let parent = target.parent().context("目标目录缺少父路径")?;
+    let backup = if target.exists() {
+        let bk = parent.join(format!("{backup_prefix}{}", uuid::Uuid::new_v4()));
+        fs::rename(target, &bk)
+            .with_context(|| format!("备份旧包目录失败：{}", target.display()))?;
+        Some(bk)
+    } else {
+        None
+    };
+    match fs::rename(staged, target) {
+        Ok(()) => {
+            if let Some(bk) = backup {
+                let _ = fs::remove_dir_all(&bk);
+            }
+            Ok(())
+        }
+        Err(e) => {
+            if let Some(bk) = backup {
+                let _ = fs::rename(&bk, target);
+            }
+            Err(e).with_context(|| format!("原子切换包目录失败：{}", target.display()))
+        }
+    }
 }
 
-fn copy_dir_flat_safe_inner(
+/// 安全递归复制包目录（校验非自包含、深度上限、条目上限与符号链接处理策略）。
+pub(crate) fn copy_dir_safe(
+    src: &Path,
+    dst: &Path,
+    max_depth: usize,
+    max_entries: usize,
+    reject_symlinks: bool,
+    skip_prefixes: &[&str],
+) -> Result<()> {
+    let src_canon = fs::canonicalize(src)
+        .with_context(|| format!("解析源包目录规范路径失败：{}", src.display()))?;
+    fs::create_dir_all(dst)?;
+    let dst_canon = fs::canonicalize(dst)
+        .with_context(|| format!("解析暂存目录规范路径失败：{}", dst.display()))?;
+    ensure!(
+        !dst_canon.starts_with(&src_canon),
+        "源目录不能包含目标安装目录（{} -> {}）",
+        src.display(),
+        dst.display()
+    );
+    let mut total_count = 0usize;
+    copy_dir_safe_inner(
+        &src_canon,
+        &dst_canon,
+        &mut total_count,
+        0,
+        max_depth,
+        max_entries,
+        reject_symlinks,
+        skip_prefixes,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn copy_dir_safe_inner(
     src: &Path,
     dst: &Path,
     total_count: &mut usize,
     depth: usize,
+    max_depth: usize,
+    max_entries: usize,
+    reject_symlinks: bool,
+    skip_prefixes: &[&str],
 ) -> Result<()> {
-    const MAX_COPY_DEPTH: usize = 16;
-    ensure!(depth <= MAX_COPY_DEPTH, "模型目录嵌套层级超过安全上限");
+    ensure!(depth <= max_depth, "源包目录层级超过安全上限（{max_depth}）");
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
         let entry = entry?;
         let fname = entry.file_name();
         if let Some(name) = fname.to_str()
-            && (name.starts_with(".omp-importing-") || name.starts_with(".omp-backup-"))
+            && skip_prefixes.iter().any(|p| name.starts_with(p))
         {
             continue;
         }
         let ftype = entry.file_type()?;
         if ftype.is_symlink() {
+            if reject_symlinks {
+                bail!("拒绝复制包含符号链接的目录条目：{}", entry.path().display());
+            }
             continue;
         }
         *total_count += 1;
-        ensure!(*total_count <= MAX_ARCHIVE_ENTRIES, "模型目录文件数量超限");
+        ensure!(
+            *total_count <= max_entries,
+            "源包目录条目数超过安全上限（{max_entries}）"
+        );
         let from = entry.path();
         let to = dst.join(fname);
         if ftype.is_dir() {
-            copy_dir_flat_safe_inner(&from, &to, total_count, depth + 1)?;
+            copy_dir_safe_inner(
+                &from,
+                &to,
+                total_count,
+                depth + 1,
+                max_depth,
+                max_entries,
+                reject_symlinks,
+                skip_prefixes,
+            )?;
         } else if ftype.is_file() {
             fs::copy(&from, &to)?;
         }
     }
     Ok(())
+}
+
+fn copy_dir_flat_safe(src: &Path, dst: &Path) -> Result<()> {
+    copy_dir_safe(
+        src,
+        dst,
+        16,
+        MAX_ARCHIVE_ENTRIES,
+        false,
+        &[".omp-importing-", ".omp-backup-"],
+    )
 }
 
 #[cfg(test)]

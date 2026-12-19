@@ -3,10 +3,10 @@
 //! 许可证：GPL-3.0-or-later
 
 use anyhow::{Context, Result, bail, ensure};
+pub use otoha_protocol::validation::{is_valid_model_id, is_valid_sha256_hex};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    cmp::Ordering,
     collections::{HashMap, HashSet},
     fs,
     path::{Component, Path},
@@ -37,83 +37,16 @@ pub const SUPPORTED_CAPABILITIES: &[&str] = &[
     "lexicon_rules_v1",
 ];
 
-/// 轻量 SemVer 2.0.0 解析与比较结构（零外部依赖）。
-#[derive(Debug, Clone, Eq, PartialEq)]
-pub struct SemVer {
-    pub major: u32,
-    pub minor: u32,
-    pub patch: u32,
-    pub pre: Option<String>,
-}
+/// 标准 SemVer 2.0.0 解析与比较封装（委托纯 Rust 零网络 `semver` crate，消除手写解析漂移）。
+#[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
+pub struct SemVer(pub semver::Version);
 
 impl SemVer {
     pub fn parse(raw: &str) -> Result<Self> {
         let trimmed = raw.trim();
-        let no_build = trimmed.split('+').next().unwrap_or(trimmed);
-        let (core, pre) = match no_build.split_once('-') {
-            Some((c, p)) => {
-                ensure!(!p.is_empty(), "语义化版本号预发布段为空：{raw}");
-                (c, Some(p.to_owned()))
-            }
-            None => (no_build, None),
-        };
-        let parts: Vec<&str> = core.split('.').collect();
-        ensure!(parts.len() == 3, "非法语义化版本号（需为 MAJOR.MINOR.PATCH）：{raw}");
-        let parse_num = |s: &str| -> Result<u32> {
-            ensure!(
-                !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()),
-                "版本号包含非数字字符：{raw}"
-            );
-            ensure!(s.len() == 1 || !s.starts_with('0'), "版本号不允许前导零：{raw}");
-            s.parse::<u32>()
-                .with_context(|| format!("版本号数字溢出：{raw}"))
-        };
-        Ok(Self {
-            major: parse_num(parts[0])?,
-            minor: parse_num(parts[1])?,
-            patch: parse_num(parts[2])?,
-            pre,
-        })
-    }
-}
-
-impl Ord for SemVer {
-    fn cmp(&self, other: &Self) -> Ordering {
-        (self.major, self.minor, self.patch)
-            .cmp(&(other.major, other.minor, other.patch))
-            .then_with(|| match (&self.pre, &other.pre) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => Ordering::Greater,
-                (Some(_), None) => Ordering::Less,
-                (Some(a), Some(b)) => {
-                    let mut ai = a.split('.');
-                    let mut bi = b.split('.');
-                    loop {
-                        match (ai.next(), bi.next()) {
-                            (None, None) => return Ordering::Equal,
-                            (None, Some(_)) => return Ordering::Less,
-                            (Some(_), None) => return Ordering::Greater,
-                            (Some(x), Some(y)) => {
-                                let ord = match (x.parse::<u64>(), y.parse::<u64>()) {
-                                    (Ok(nx), Ok(ny)) => nx.cmp(&ny),
-                                    (Ok(_), Err(_)) => Ordering::Less,
-                                    (Err(_), Ok(_)) => Ordering::Greater,
-                                    (Err(_), Err(_)) => x.cmp(y),
-                                };
-                                if ord != Ordering::Equal {
-                                    return ord;
-                                }
-                            }
-                        }
-                    }
-                }
-            })
-    }
-}
-
-impl PartialOrd for SemVer {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
+        let ver = semver::Version::parse(trimmed)
+            .with_context(|| format!("非法语义化版本号（需符合 SemVer 2.0.0）：{raw}"))?;
+        Ok(Self(ver))
     }
 }
 
@@ -138,11 +71,62 @@ pub fn validate_safe_rel_path(rel: &str) -> Result<&Path> {
     Ok(path)
 }
 
-/// 校验 64 位小写十六进制 SHA-256 字符串格式。
-pub fn is_valid_sha256_hex(s: &str) -> bool {
-    s.len() == 64
-        && s.bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+/// 统一校验包目录的 `COMPLETE` 提交锚点并安全读取 `manifest.json` 原始字节（防符号链接与读前/读后双体积上限校验）。
+pub(crate) fn read_verified_complete_manifest_bytes(
+    dir: &Path,
+    label: &str,
+    max_manifest_bytes: usize,
+    expected_spec_line: &str,
+    legacy_spec_reject: Option<(&str, &str)>,
+) -> Result<Vec<u8>> {
+    let complete_path = dir.join("COMPLETE");
+    let manifest_path = dir.join("manifest.json");
+    let complete_meta = fs::symlink_metadata(&complete_path)
+        .with_context(|| format!("缺少 {label} 提交锚点文件 COMPLETE"))?;
+    ensure!(
+        complete_meta.file_type().is_file(),
+        "{label} COMPLETE 必须是普通文件（禁止符号链接或目录）"
+    );
+    ensure!(
+        complete_meta.len() <= 64 * 1024,
+        "{label} COMPLETE 超过 64 KiB 上限"
+    );
+    let meta = fs::symlink_metadata(&manifest_path)
+        .with_context(|| format!("缺少 {label} 清单文件 manifest.json"))?;
+    ensure!(
+        meta.file_type().is_file(),
+        "{label} manifest.json 必须是普通文件（禁止符号链接或目录）"
+    );
+    ensure!(
+        meta.len() <= max_manifest_bytes as u64,
+        "{label} manifest.json 体积超过上限（{max_manifest_bytes} 字节）"
+    );
+    let manifest_bytes = fs::read(&manifest_path)?;
+    ensure!(
+        manifest_bytes.len() <= max_manifest_bytes,
+        "{label} manifest.json 体积超过上限（{max_manifest_bytes} 字节）"
+    );
+    let manifest_sha = format!("{:x}", Sha256::digest(&manifest_bytes));
+    let complete_text = fs::read_to_string(&complete_path)?;
+    let has_expected = complete_text
+        .lines()
+        .any(|l| l.trim() == expected_spec_line);
+    if !has_expected
+        && let Some((legacy_line, legacy_msg)) = legacy_spec_reject
+        && complete_text.lines().any(|l| l.trim() == legacy_line)
+    {
+        bail!("{legacy_msg}");
+    }
+    ensure!(
+        has_expected,
+        "{label} COMPLETE 缺少规范标识（需要 {expected_spec_line}）"
+    );
+    let expected_sha_line = format!("manifest_sha256={manifest_sha}");
+    ensure!(
+        complete_text.lines().any(|l| l.trim() == expected_sha_line),
+        "{label} COMPLETE 中 manifest_sha256 校验不匹配"
+    );
+    Ok(manifest_bytes)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -683,53 +667,6 @@ pub fn validate_for_current_runtime(manifest: &OmpManifest) -> CompatibilityRepo
     validate_manifest_gate(manifest, RUNTIME_VERSION)
 }
 
-/// 严格校验模型 ID 合法性（禁止路径分隔符、盘符冒号、相对路径、控制字符及 Windows 保留设备名）。
-pub fn is_valid_model_id(id: &str) -> bool {
-    use std::path::Component;
-    if id.is_empty() || id.len() > 128 {
-        return false;
-    }
-    if id.starts_with('.') || id.ends_with('.') || id.starts_with(' ') || id.ends_with(' ') {
-        return false;
-    }
-    if id
-        .bytes()
-        .any(|b| b < 0x20 || b == 0x7f || matches!(b, b'/' | b'\\' | b':' | b'*' | b'?' | b'"' | b'<' | b'>' | b'|'))
-    {
-        return false;
-    }
-    let mut comps = Path::new(id).components();
-    if !matches!(comps.next(), Some(Component::Normal(_))) || comps.next().is_some() {
-        return false;
-    }
-    let stem = id.split('.').next().unwrap_or(id).to_ascii_uppercase();
-    !matches!(
-        stem.as_str(),
-        "CON"
-            | "PRN"
-            | "AUX"
-            | "NUL"
-            | "COM1"
-            | "COM2"
-            | "COM3"
-            | "COM4"
-            | "COM5"
-            | "COM6"
-            | "COM7"
-            | "COM8"
-            | "COM9"
-            | "LPT1"
-            | "LPT2"
-            | "LPT3"
-            | "LPT4"
-            | "LPT5"
-            | "LPT6"
-            | "LPT7"
-            | "LPT8"
-            | "LPT9"
-    )
-}
-
 fn validate_engram_specs(manifest: &OmpManifest) -> Result<()> {
     let cfg = &manifest.config;
     if cfg.engram_layer >= 0 {
@@ -903,55 +840,16 @@ fn validate_omp_v2_arch(manifest: &OmpManifest) -> Result<()> {
 
 /// 校验 `COMPLETE` 锚点并读取解析 `manifest.json`。
 pub fn read_and_verify_manifest(dir: &Path) -> Result<OmpManifest> {
-    let complete_path = dir.join("COMPLETE");
-    let manifest_path = dir.join("manifest.json");
-    let complete_meta = fs::symlink_metadata(&complete_path)
-        .context("缺少 OMP 提交锚点文件 COMPLETE")?;
-    ensure!(
-        complete_meta.file_type().is_file(),
-        "OMP COMPLETE 必须是普通文件（禁止符号链接或目录）"
-    );
-    ensure!(
-        complete_meta.len() <= 64 * 1024,
-        "COMPLETE 锚点文件体积异常过大"
-    );
-    let meta = fs::symlink_metadata(&manifest_path)
-        .context("缺少 OMP 清单文件 manifest.json")?;
-    ensure!(
-        meta.file_type().is_file(),
-        "OMP manifest.json 必须是普通文件（禁止符号链接或目录）"
-    );
-    ensure!(
-        meta.len() <= MAX_MANIFEST_BYTES as u64,
-        "manifest.json 体积超过上限（{} 字节）",
-        MAX_MANIFEST_BYTES
-    );
-    let manifest_bytes = fs::read(&manifest_path)?;
-    ensure!(
-        manifest_bytes.len() <= MAX_MANIFEST_BYTES,
-        "manifest.json 体积超过上限（{} 字节）",
-        MAX_MANIFEST_BYTES
-    );
-    let manifest_sha = format!("{:x}", Sha256::digest(&manifest_bytes));
-    let complete_text = fs::read_to_string(&complete_path)?;
-    let has_spec_v1 = complete_text
-        .lines()
-        .any(|l| l.trim() == OMP_COMPLETE_SPEC_LINE_V1_LEGACY);
-    let has_spec_v2 = complete_text
-        .lines()
-        .any(|l| l.trim() == OMP_COMPLETE_SPEC_LINE_V2);
-    let expected_sha_line = format!("manifest_sha256={manifest_sha}");
-    let has_sha = complete_text
-        .lines()
-        .any(|l| l.trim() == expected_sha_line);
-    if has_spec_v1 && !has_spec_v2 {
-        bail!("不再支持 OMP v1.0 模型包，请升级至 OMP v2.0（.omp）模型包");
-    }
-    ensure!(
-        has_spec_v2,
-        "COMPLETE 缺少 OMP v2.0 规范标识（需要 {OMP_COMPLETE_SPEC_LINE_V2}）"
-    );
-    ensure!(has_sha, "COMPLETE 中的 manifest_sha256 校验不匹配");
+    let manifest_bytes = read_verified_complete_manifest_bytes(
+        dir,
+        "OMP",
+        MAX_MANIFEST_BYTES,
+        OMP_COMPLETE_SPEC_LINE_V2,
+        Some((
+            OMP_COMPLETE_SPEC_LINE_V1_LEGACY,
+            "不再支持 OMP v1.0 模型包，请升级至 OMP v2.0（.omp）模型包",
+        )),
+    )?;
 
     let mut manifest: OmpManifest =
         serde_json::from_slice(&manifest_bytes).context("解析 OMP manifest.json 失败")?;

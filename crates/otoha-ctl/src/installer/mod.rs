@@ -399,21 +399,7 @@ fn atomic_write_bytes(dst: &Path, bytes: &[u8], mode: u32) -> Result<()> {
 }
 
 #[cfg(unix)]
-fn command_in_path(name: &str) -> bool {
-    let Some(path_var) = std::env::var_os("PATH") else {
-        return false;
-    };
-    for dir in std::env::split_paths(&path_var) {
-        let cand = dir.join(name);
-        if let Ok(meta) = fs::metadata(&cand)
-            && meta.is_file()
-            && (meta.permissions().mode() & 0o111) != 0
-        {
-            return true;
-        }
-    }
-    false
-}
+use crate::service::command_in_path;
 
 #[cfg(unix)]
 fn is_dir_writable(dir: &Path) -> bool {

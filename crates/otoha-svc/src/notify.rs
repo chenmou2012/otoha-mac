@@ -2,6 +2,7 @@
 //!
 //! 许可证：GPL-3.0-or-later
 
+use otoha_protocol::paths::{env_flag_enabled, xdg_state_home};
 #[cfg(target_os = "linux")]
 use std::process::{Command, Stdio};
 use std::{
@@ -11,22 +12,8 @@ use std::{
 
 const AUTOSTART_NOTIFY_COOLDOWN_SECS: u64 = 60;
 
-fn env_flag_enabled(name: &str) -> bool {
-    std::env::var(name).is_ok_and(|v| v == "1")
-}
-
 fn autostart_stamp_path() -> PathBuf {
-    let base = std::env::var("XDG_STATE_HOME")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .filter(|s| !s.is_empty())
-                .map(|h| PathBuf::from(h).join(".local/state"))
-        })
-        .unwrap_or_else(std::env::temp_dir);
+    let base = xdg_state_home().unwrap_or_else(std::env::temp_dir);
     base.join("otoha").join("autostart-notify.stamp")
 }
 

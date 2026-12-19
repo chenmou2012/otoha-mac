@@ -17,7 +17,6 @@ pub use filter::{
 };
 pub use pgp_crypto::{ValidatedRecipientKey, validate_recipient_public_key};
 
-use crate::paths::default_data_dir;
 use otoha_protocol::{
     messages::{ComposeRequest, TraceCommitEvent},
     types::{RuntimeConfig, TraceCaptureConfig, TraceStatus},
@@ -69,10 +68,7 @@ const MAX_INTERMEDIATE_STEPS: usize = 48;
 /// 单句允许记录的 Tab 轮换轨迹上限。
 const MAX_TAB_CYCLE_STEPS: usize = 32;
 
-/// 返回默认加密诊断密文根目录（Linux: `~/.local/share/otoha/traces`，Windows: `%LOCALAPPDATA%\Otoha\traces`）。
-pub fn default_trace_dir() -> PathBuf {
-    default_data_dir().join("traces")
-}
+pub use crate::paths::default_trace_dir;
 
 struct PendingTurn {
     turn_seq: u64,

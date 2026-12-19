@@ -7,9 +7,10 @@ pub mod linux;
 
 use crate::{ipc, notify};
 use anyhow::{Result, bail};
+use otoha_protocol::paths::env_flag_enabled;
 pub use otoha_protocol::types::{DEFAULT_UPDATE_POLL_INTERVAL_SECS, ServiceStatus};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 pub const AUTOSTART_NOTIFY_FAILURE_THRESHOLD: u32 = 3;
 pub const AUTOSTART_MAX_ATTEMPTS: u32 = AUTOSTART_NOTIFY_FAILURE_THRESHOLD + 1;
@@ -22,14 +23,93 @@ pub enum BootstrapOutcome {
     FailedNotified { failures: u32, last_error: String },
 }
 
-fn env_flag_enabled(name: &str) -> bool {
-    std::env::var(name).is_ok_and(|v| v == "1")
+pub fn current_ctl_bin_string() -> String {
+    if let Ok(exe) = std::env::current_exe()
+        && exe
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("otohactl"))
+    {
+        return exe.to_string_lossy().to_string();
+    }
+    locate_ctl_bin().to_string_lossy().to_string()
 }
 
-pub fn current_ctl_bin_string() -> String {
-    std::env::current_exe()
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_else(|_| "otohactl".to_owned())
+/// 统一按优先级定位 Otoha 同组可执行文件（支持可选环境变量覆盖、便携目录软链、同目录兄弟程序、用户目录、系统路径与 `PATH`）。
+pub fn locate_bin(name: &str, env_override: Option<&str>) -> Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::locate_bin(name, env_override)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let bin_name = if cfg!(windows) && !name.ends_with(".exe") {
+            format!("{name}.exe")
+        } else {
+            name.to_owned()
+        };
+        if let Some(var) = env_override
+            && let Ok(env_bin) = std::env::var(var)
+            && !env_bin.trim().is_empty()
+        {
+            return Ok(PathBuf::from(env_bin.trim()));
+        }
+        if let Some(home) = otoha_protocol::paths::otoha_home_dir() {
+            let cand = home.join("current/bin").join(&bin_name);
+            if cand.is_file() {
+                return Ok(cand);
+            }
+        }
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(dir) = exe.parent()
+        {
+            let adj = dir.join(&bin_name);
+            if adj.is_file() {
+                return Ok(adj);
+            }
+        }
+        #[cfg(windows)]
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA")
+            && !local_app_data.is_empty()
+        {
+            let p = PathBuf::from(&local_app_data).join("Otoha").join(&bin_name);
+            if p.is_file() {
+                return Ok(p);
+            }
+        }
+        Ok(PathBuf::from(bin_name))
+    }
+}
+
+/// 定位 `otoha-runtime` 可执行文件。
+pub fn locate_runtime_bin() -> Result<PathBuf> {
+    locate_bin("otoha-runtime", Some("OTOHA_RUNTIME_BIN"))
+}
+
+/// 定位 `otohactl` 可执行文件（查找失败时回退裸命令名）。
+pub fn locate_ctl_bin() -> PathBuf {
+    locate_bin("otohactl", Some("OTOHA_CTL_BIN")).unwrap_or_else(|_| {
+        PathBuf::from(if cfg!(windows) {
+            "otohactl.exe"
+        } else {
+            "otohactl"
+        })
+    })
+}
+
+/// 判断给定命令是否存在于 `PATH` 中且具备可执行权限（不依赖外部 `which`）。
+pub fn command_in_path(name: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux::command_in_path(name)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let Some(path_var) = std::env::var_os("PATH") else {
+            return false;
+        };
+        std::env::split_paths(&path_var).any(|dir| dir.join(name).is_file())
+    }
 }
 
 pub fn spawn_platform_worker(endpoint: &str) -> Result<()> {
@@ -146,8 +226,7 @@ pub fn ensure_runtime(endpoint: &str, quiet_notify: bool) -> BootstrapOutcome {
     )
 }
 
-pub fn query_service_status(endpoint: &str) -> ServiceStatus {
-    let runtime_online = ipc::get_status(endpoint).is_ok();
+pub fn query_service_status_with_online(runtime_online: bool) -> ServiceStatus {
     #[cfg(target_os = "linux")]
     {
         linux::query_status(runtime_online)
@@ -162,10 +241,17 @@ pub fn query_service_status(endpoint: &str) -> ServiceStatus {
             runtime_service_enabled: false,
             background_updater_active: runtime_online,
             update_poll_interval_secs: DEFAULT_UPDATE_POLL_INTERVAL_SECS,
-            runtime_bin: "otoha-runtime".to_owned(),
+            runtime_bin: locate_runtime_bin()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|_| "otoha-runtime".to_owned()),
             ctl_bin: current_ctl_bin_string(),
         }
     }
+}
+
+pub fn query_service_status(endpoint: &str) -> ServiceStatus {
+    let runtime_online = ipc::get_status(endpoint).is_ok();
+    query_service_status_with_online(runtime_online)
 }
 
 pub fn install_services() -> Result<String> {

@@ -9,6 +9,11 @@ use super::{
         MIN_LEARNED_WORD_CHARS, OBSERVATION_EXPIRY_SECS, STALE_ACTIVE_EXPIRY_SECS, unix_now_secs,
     },
 };
+pub use crate::paths::default_learning_db_path;
+pub use crate::sqlite_common::{DB_SIDECAR_SUFFIXES, sidecar_path};
+use crate::sqlite_common::{
+    open_safe_sqlite_connection, reject_symlink_or_non_file, resolve_safe_sqlite_path,
+};
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior, params};
 use std::{
@@ -16,9 +21,6 @@ use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
 };
-
-/// 旁路文件后缀列表：清除与隔离时一并处理，避免残留 WAL 把已清空记录复活。
-pub const DB_SIDECAR_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
 
 const SCHEMA_SQL: &str = "
 CREATE TABLE IF NOT EXISTS learned_phrases (
@@ -73,60 +75,6 @@ CREATE TABLE IF NOT EXISTS app_mode_stats (
 );
 CREATE INDEX IF NOT EXISTS idx_app_mode_stats_updated ON app_mode_stats(updated_at DESC);
 ";
-
-/// 返回默认 `user_learning.db` 路径（支持通过环境变量 `OTOHA_LEARNING_DB_PATH` 覆盖）。
-pub fn default_learning_db_path() -> PathBuf {
-    if let Ok(p) = std::env::var("OTOHA_LEARNING_DB_PATH")
-        && !p.trim().is_empty()
-    {
-        return PathBuf::from(p.trim());
-    }
-    crate::paths::default_data_dir().join("user_learning.db")
-}
-
-/// 生成附带旁路后缀的路径（如 `user_learning.db-wal`）。
-pub fn sidecar_path(db_path: &Path, suffix: &str) -> PathBuf {
-    let mut os = db_path.as_os_str().to_os_string();
-    os.push(suffix);
-    PathBuf::from(os)
-}
-
-/// 校验目标路径不是符号链接且若存在则为普通文件。
-fn reject_symlink_or_non_file(path: &Path) -> Result<()> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            bail!("拒绝访问符号链接数据库路径: {}", path.display());
-        }
-        Ok(meta) if !meta.file_type().is_file() => {
-            bail!("数据库路径不是普通文件: {}", path.display());
-        }
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e).with_context(|| format!("读取数据库路径元信息失败: {}", path.display())),
-    }
-}
-
-/// 解析父目录真实路径并保留末级文件名原样，兼容 `$HOME` / `/tmp` 等合法祖先目录符号链接，
-/// 同时让 `SQLITE_OPEN_NOFOLLOW` 严格拦截末级数据库文件本身为符号链接的情况。
-fn resolve_safe_sqlite_path(path: &Path) -> Result<PathBuf> {
-    #[cfg(unix)]
-    {
-        let Some(file_name) = path.file_name() else {
-            bail!("数据库路径缺少文件名: {}", path.display());
-        };
-        let parent = match path.parent() {
-            Some(p) if !p.as_os_str().is_empty() => p,
-            _ => Path::new("."),
-        };
-        let canon_parent = fs::canonicalize(parent)
-            .with_context(|| format!("解析数据库父目录真实路径失败: {}", parent.display()))?;
-        Ok(canon_parent.join(file_name))
-    }
-    #[cfg(not(unix))]
-    {
-        Ok(path.to_path_buf())
-    }
-}
 
 fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
@@ -190,22 +138,9 @@ fn migrate_schema_and_cleanup(conn: &Connection) -> Result<()> {
 
 /// 打开或创建私有 `user_learning.db` 连接，设置 `0600` 权限、WAL 模式与表结构。
 pub fn open_rw_database(path: &Path) -> Result<Connection> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let safe_path = resolve_safe_sqlite_path(path)?;
-    reject_symlink_or_non_file(&safe_path)?;
-    for suffix in DB_SIDECAR_SUFFIXES {
-        reject_symlink_or_non_file(&sidecar_path(&safe_path, suffix))?;
-    }
-    let conn = Connection::open_with_flags(
-        &safe_path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_CREATE
-            | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-    )
-    .with_context(|| format!("无法打开习惯学习数据库 {}", safe_path.display()))?;
-    let _ = crate::paths::set_private_file_permissions(&safe_path);
+    let conn = open_safe_sqlite_connection(path, "习惯学习数据库")
+        .with_context(|| format!("无法打开习惯学习数据库 {}", path.display()))?;
+    let safe_path = resolve_safe_sqlite_path(path, "习惯学习数据库")?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
@@ -231,10 +166,10 @@ pub fn open_existing_ro(path: &Path) -> Result<Option<Connection>> {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
     }
-    let safe_path = resolve_safe_sqlite_path(path)?;
-    reject_symlink_or_non_file(&safe_path)?;
+    let safe_path = resolve_safe_sqlite_path(path, "习惯学习数据库")?;
+    reject_symlink_or_non_file(&safe_path, "习惯学习数据库")?;
     for suffix in DB_SIDECAR_SUFFIXES {
-        reject_symlink_or_non_file(&sidecar_path(&safe_path, suffix))?;
+        reject_symlink_or_non_file(&sidecar_path(&safe_path, suffix), "习惯学习数据库")?;
     }
     let conn = Connection::open_with_flags(
         &safe_path,
@@ -250,7 +185,7 @@ pub fn quarantine_if_corrupt(path: &Path) -> Result<Option<PathBuf>> {
         Ok(meta) if meta.file_type().is_file() => {}
         _ => return Ok(None),
     }
-    let safe_path = resolve_safe_sqlite_path(path)?;
+    let safe_path = resolve_safe_sqlite_path(path, "习惯学习数据库")?;
     let probe = Connection::open_with_flags(
         &safe_path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
@@ -298,10 +233,10 @@ pub fn quarantine_if_corrupt(path: &Path) -> Result<Option<PathBuf>> {
 
 /// 物理删除 `user_learning.db` 及全部 SQLite 旁路文件（拒绝符号链接，防止 WAL 复活旧数据）。
 pub fn remove_db_files_safely(path: &Path) -> Result<()> {
-    reject_symlink_or_non_file(path)?;
+    reject_symlink_or_non_file(path, "习惯学习数据库")?;
     for suffix in DB_SIDECAR_SUFFIXES {
         let sc = sidecar_path(path, suffix);
-        reject_symlink_or_non_file(&sc)?;
+        reject_symlink_or_non_file(&sc, "习惯学习数据库")?;
     }
     for suffix in DB_SIDECAR_SUFFIXES {
         let sc = sidecar_path(path, suffix);

@@ -616,7 +616,6 @@ pub(crate) mod tests {
         let user_phrases = Arc::new(UserPhraseStore::load(dir.join("phrases.json")));
         let updater = Arc::new(
             UpdaterService::new_custom(
-                "test".into(),
                 config_store.clone(),
                 dir.join("updater_state.json"),
                 dir.join("updates"),

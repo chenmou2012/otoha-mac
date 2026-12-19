@@ -4,13 +4,16 @@
 //! 仅接收用户提供的 OpenPGP 公钥，拒绝私钥误粘贴；落盘密文采用标准 RFC 4880
 //! ZLIB + SEIPD v1 (AES-256 + MDC) 格式，可直接由标准 `gpg --decrypt` / `sq decrypt` 解密。
 
+use crate::pgp_common::{
+    format_fingerprint_hex, is_subkey_revoked, key_expiration_ts, latest_primary_self_sig,
+    latest_subkey_binding,
+};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use chrono::{DateTime, Utc};
 use otoha_protocol::types::TraceKeyInfo;
 use pgp::{
     composed::{ArmorOptions, Deserializable, MessageBuilder, SignedPublicKey},
     crypto::sym::SymmetricKeyAlgorithm,
-    packet::SignatureType,
     types::{CompressionAlgorithm, KeyDetails},
 };
 use rand_core::OsRng;
@@ -33,21 +36,8 @@ pub struct ValidatedRecipientKey {
     target: EncryptionTarget,
 }
 
-fn format_fingerprint_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02X}")).collect()
-}
-
 fn format_utc_secs(secs: u64) -> Option<String> {
     DateTime::<Utc>::from_timestamp(secs as i64, 0).map(|dt| dt.to_rfc3339())
-}
-
-fn key_expiration_ts(created_secs: u32, key_exp: Option<pgp::types::Duration>) -> Option<u64> {
-    let dur = key_exp?;
-    if dur.as_secs() == 0 {
-        return None;
-    }
-    let exp_ts = u64::from(created_secs).saturating_add(u64::from(dur.as_secs()));
-    Some(exp_ts)
 }
 
 /// 校验用户提供的 OpenPGP 公钥（兼容 ASCII Armored `.asc` 与二进制 `.gpg` / `.pub`），
@@ -91,42 +81,7 @@ pub fn validate_recipient_public_key(raw: &[u8]) -> Result<ValidatedRecipientKey
     let now_secs = Utc::now().timestamp().max(0) as u64;
     let primary_created = pubkey.primary_key.created_at().as_secs();
     let primary_fp = pubkey.primary_key.fingerprint();
-    let primary_kid = pubkey.primary_key.legacy_key_id();
-
-    let is_primary_self_sig = |sig: &pgp::packet::Signature| -> bool {
-        let valid_type = matches!(
-            sig.typ(),
-            Some(
-                SignatureType::Key
-                    | SignatureType::CertGeneric
-                    | SignatureType::CertPersona
-                    | SignatureType::CertCasual
-                    | SignatureType::CertPositive
-            )
-        );
-        if !valid_type {
-            return false;
-        }
-        let fprs = sig.issuer_fingerprint();
-        if !fprs.is_empty() {
-            return fprs.iter().any(|fp| fp.as_bytes() == primary_fp.as_bytes());
-        }
-        sig.issuer_key_id().iter().any(|kid| **kid == primary_kid)
-    };
-
-    let latest_primary_sig = pubkey
-        .details
-        .direct_signatures
-        .iter()
-        .chain(
-            pubkey
-                .details
-                .users
-                .iter()
-                .flat_map(|u| u.signatures.iter()),
-        )
-        .filter(|s| is_primary_self_sig(s))
-        .max_by_key(|s| s.created().map_or(0, |t| t.as_secs()));
+    let latest_primary_sig = latest_primary_self_sig(&pubkey);
 
     let mut primary_expires_ts: Option<u64> = None;
     if let Some(sig) = latest_primary_sig
@@ -144,19 +99,10 @@ pub fn validate_recipient_public_key(raw: &[u8]) -> Result<ValidatedRecipientKey
         if !sub.key.algorithm().can_encrypt() {
             continue;
         }
-        let revoked = sub
-            .signatures
-            .iter()
-            .any(|s| s.typ() == Some(SignatureType::SubkeyRevocation));
-        if revoked {
+        if is_subkey_revoked(&sub.signatures) {
             continue;
         }
-        let latest_bind = sub
-            .signatures
-            .iter()
-            .filter(|s| s.typ() == Some(SignatureType::SubkeyBinding))
-            .max_by_key(|s| s.created().map_or(0, |t| t.as_secs()));
-        let Some(bind_sig) = latest_bind else {
+        let Some(bind_sig) = latest_subkey_binding(&sub.signatures) else {
             continue;
         };
         let flags = bind_sig.key_flags();

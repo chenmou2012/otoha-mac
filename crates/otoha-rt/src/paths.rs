@@ -9,33 +9,21 @@ use std::path::{Path, PathBuf};
 /// 返回默认配置文件路径（`~/.config/otoha/config.json`，支持 `OTOHA_CONFIG_PATH`）。
 pub fn default_config_path() -> PathBuf {
     if let Ok(p) = std::env::var("OTOHA_CONFIG_PATH")
-        && !p.is_empty()
+        && !p.trim().is_empty()
     {
-        return PathBuf::from(p);
+        return PathBuf::from(p.trim());
     }
-    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
-        && !xdg.is_empty()
-    {
-        return PathBuf::from(xdg).join("otoha/config.json");
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".config/otoha/config.json")
+    otoha_protocol::paths::default_config_dir().join("config.json")
 }
 
 /// 返回默认数据目录路径（`~/.local/share/otoha`）。
 pub fn default_data_dir() -> PathBuf {
-    if let Ok(xdg) = std::env::var("XDG_DATA_HOME")
-        && !xdg.is_empty()
-    {
-        return PathBuf::from(xdg).join("otoha");
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    PathBuf::from(home).join(".local/share/otoha")
+    otoha_protocol::paths::default_data_dir()
 }
 
 /// 返回按优先级排列的只读系统/内置模型目录。
 pub fn system_models_dirs() -> Vec<PathBuf> {
-    if std::env::var("OTOHA_NO_SYSTEM_MODELS").as_deref() == Ok("1") {
+    if otoha_protocol::paths::env_flag_enabled("OTOHA_NO_SYSTEM_MODELS") {
         return Vec::new();
     }
     let mut dirs = Vec::new();
@@ -46,14 +34,8 @@ pub fn system_models_dirs() -> Vec<PathBuf> {
         dirs.push(exe_dir.join("../../../models"));
         dirs.push(exe_dir.join("../share/otoha/models"));
     }
-    if let Ok(home_override) = std::env::var("OTOHA_HOME")
-        && !home_override.trim().is_empty()
-    {
-        dirs.push(PathBuf::from(home_override.trim()).join("models"));
-    } else if let Ok(home) = std::env::var("HOME")
-        && !home.is_empty()
-    {
-        dirs.push(PathBuf::from(home).join(".otoha/models"));
+    if let Some(otoha_home) = otoha_protocol::paths::otoha_home_dir() {
+        dirs.push(otoha_home.join("models"));
     }
     dirs.push(PathBuf::from("/usr/share/otoha/models"));
     dirs.push(PathBuf::from("/usr/local/share/otoha/models"));

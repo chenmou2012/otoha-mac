@@ -289,9 +289,24 @@ pub(crate) fn sync_tray(app: &AppHandle) {
     }
 }
 
-fn spawn_toggle_bool_config(app: &AppHandle, field: &'static str) {
+fn run_and_sync<Fut>(app: &AppHandle, emit_updater: bool, task: Fut)
+where
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        task.await;
+        let h2 = handle.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || sync_tray(&h2)).await;
+        let _ = handle.emit("otoha-state-changed", ());
+        if emit_updater {
+            let _ = handle.emit("otoha-updater-changed", ());
+        }
+    });
+}
+
+fn spawn_toggle_bool_config(app: &AppHandle, field: &'static str) {
+    run_and_sync(app, false, async move {
         if let Ok(st) = ctl::rpc(json!({"type": "status"}), Duration::from_secs(2)).await
             && let Some(cur_val) = st[field].as_bool()
         {
@@ -303,9 +318,6 @@ fn spawn_toggle_bool_config(app: &AppHandle, field: &'static str) {
             )
             .await;
         }
-        let h2 = handle.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || sync_tray(&h2)).await;
-        let _ = handle.emit("otoha-state-changed", ());
     });
 }
 
@@ -313,12 +325,8 @@ fn handle_tray_menu_event(app: &AppHandle, id: &str) {
     match id {
         "open" => show_main_window(app),
         "restart_worker_mismatch" => {
-            let handle = app.clone();
-            tauri::async_runtime::spawn(async move {
+            run_and_sync(app, false, async {
                 let _ = ctl::restart_runtime_service().await;
-                let h2 = handle.clone();
-                let _ = tauri::async_runtime::spawn_blocking(move || sync_tray(&h2)).await;
-                let _ = handle.emit("otoha-state-changed", ());
             });
         }
         "open_updates" => {
@@ -332,31 +340,22 @@ fn handle_tray_menu_event(app: &AppHandle, id: &str) {
         "toggle_trad" => spawn_toggle_bool_config(app, "traditional_chinese"),
         other if other.starts_with(SCHEME_PREFIX) => {
             let sid = other[SCHEME_PREFIX.len()..].to_owned();
-            let handle = app.clone();
-            tauri::async_runtime::spawn(async move {
+            run_and_sync(app, false, async move {
                 let _ = ctl::rpc(
                     json!({"type": "update_config", "patch": {"input_scheme": sid}}),
                     Duration::from_secs(5),
                 )
                 .await;
-                let h2 = handle.clone();
-                let _ = tauri::async_runtime::spawn_blocking(move || sync_tray(&h2)).await;
-                let _ = handle.emit("otoha-state-changed", ());
             });
         }
         other if other.starts_with(MODEL_PREFIX) => {
             let mid = other[MODEL_PREFIX.len()..].to_owned();
-            let handle = app.clone();
-            tauri::async_runtime::spawn(async move {
+            run_and_sync(app, true, async move {
                 let _ = ctl::rpc(
                     json!({"type": "switch_model", "model_id": mid}),
                     Duration::from_secs(15),
                 )
                 .await;
-                let h2 = handle.clone();
-                let _ = tauri::async_runtime::spawn_blocking(move || sync_tray(&h2)).await;
-                let _ = handle.emit("otoha-state-changed", ());
-                let _ = handle.emit("otoha-updater-changed", ());
             });
         }
         _ => {}

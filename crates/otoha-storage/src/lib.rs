@@ -8,7 +8,9 @@
 pub mod config;
 pub mod learning;
 pub mod paths;
+pub mod pgp_common;
 pub mod sae_patches;
+pub mod sqlite_common;
 pub mod stats;
 pub mod trace;
 pub mod user_phrases;

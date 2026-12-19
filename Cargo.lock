@@ -3345,6 +3345,7 @@ dependencies = [
  "flate2",
  "libc",
  "otoha-protocol",
+ "otoha-svc",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3379,6 +3380,7 @@ dependencies = [
  "rten-gemm",
  "rten-tensor",
  "ruzstd",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3435,11 +3437,23 @@ version = "0.5.0-rc.2"
 dependencies = [
  "anyhow",
  "otoha-protocol",
+ "otoha-svc",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tokio",
+]
+
+[[package]]
+name = "otoha-svc"
+version = "0.5.0-rc.2"
+dependencies = [
+ "anyhow",
+ "libc",
+ "otoha-protocol",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

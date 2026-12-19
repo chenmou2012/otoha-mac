@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Otoha 发版一致性只读自检脚本（Linux Fcitx5 + Studio + Website + Update-Server + 6-Crate 零网络审计）。
+# Otoha 发版一致性只读自检脚本（Linux Fcitx5 + Studio + Website + Update-Server + 8-Crate 零网络审计）。
 #
 # 许可证：GPL-3.0-or-later
 # 用途：在打 Tag 或打包发布前，核验活跃组件版本号一致、无残留占位符、默认模型清单一致、
-#       OpenPGP 公钥格式完整、wrangler.toml 未误暂存，并可选校验 6-crate 零网络依赖约束。
+#       OpenPGP 公钥格式完整、wrangler.toml 未误暂存，并可选校验 8-crate 零网络依赖约束。
 # 用法：
 #   ./tools/check-release-consistency.sh
 #   ./tools/check-release-consistency.sh --expected-version 0.5.0-rc.1
@@ -101,6 +101,9 @@ versions: dict[str, str] = {
     ),
     "crates/otoha-runtime/Cargo.toml": extract_regex(
         "crates/otoha-runtime/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
+    ),
+    "crates/otoha-svc/Cargo.toml": extract_regex(
+        "crates/otoha-svc/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
     ),
     "crates/otoha-ctl/Cargo.toml": extract_regex(
         "crates/otoha-ctl/Cargo.toml", r'^version\s*=\s*"([^"]+)"', "package.version"
@@ -346,7 +349,7 @@ print("\n==> 全部发版一致性检查项通过！")
 PY
 
 if [[ "$check_zero_net" -eq 1 ]]; then
-  echo "==> 检查 7-crate 编译期零网络依赖边界（全仓仅 otoha-updater 允许含网络栈）..."
+  echo "==> 检查 8-crate 编译期零网络依赖边界（全仓仅 otoha-updater 允许含网络栈）..."
   session_tree="$(cd "$repo_root" && cargo tree -p otoha-session --locked)"
   if [[ "$(printf '%s\n' "$session_tree" | wc -l)" -ne 1 ]]; then
     echo "错误：otoha-session 必须保持零外部 crate 依赖（仅限 std），检测到额外依赖：" >&2
@@ -362,14 +365,14 @@ if [[ "$check_zero_net" -eq 1 ]]; then
   fi
   echo "  [OK      ] otoha-rt 纯推理核心零网络/零异步/零 ORT 审计通过"
 
-  for pkg in otoha-ui-renderer otoha-storage otoha-protocol otoha-ctl otoha-studio; do
+  for pkg in otoha-ui-renderer otoha-storage otoha-protocol otoha-svc otoha-ctl otoha-studio; do
     pkg_tree="$(cd "$repo_root" && cargo tree -p "$pkg" --locked)"
     if printf '%s\n' "$pkg_tree" | grep -iE '\b(reqwest|hyper|rustls|native-tls|curl|ureq|surf|isahc|otoha-updater)\b'; then
       echo "错误：检测到 ${pkg} 引入了网络或更新器依赖！" >&2
       exit 1
     fi
-    if [[ "$pkg" == "otoha-studio" ]] && printf '%s\n' "$pkg_tree" | grep -iE '\bpgp\b'; then
-      echo "错误：检测到 otoha-studio 引入了直接 OpenPGP 依赖！" >&2
+    if [[ "$pkg" == "otoha-studio" || "$pkg" == "otoha-svc" ]] && printf '%s\n' "$pkg_tree" | grep -iE '\bpgp\b'; then
+      echo "错误：检测到 ${pkg} 引入了直接 OpenPGP 依赖！" >&2
       exit 1
     fi
     echo "  [OK      ] ${pkg} 零网络依赖审计通过"

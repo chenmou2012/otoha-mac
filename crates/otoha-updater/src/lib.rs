@@ -102,8 +102,6 @@ pub struct CheckOutcome {
 
 /// 守护进程常驻更新服务（内建进程内进度广播与 6h 后台轮询状态）。
 pub struct UpdaterService {
-    #[allow(dead_code)]
-    pub(crate) runtime_endpoint: String,
     pub(crate) config_store: Arc<ConfigStore>,
     pub(crate) state_path: PathBuf,
     cache_dir: PathBuf,
@@ -122,7 +120,7 @@ pub struct UpdaterService {
 
 impl UpdaterService {
     /// 生产环境构造：绑定共享 `ConfigStore` 与默认运行态/缓存路径。
-    pub fn new(runtime_endpoint: String, config_store: Arc<ConfigStore>) -> Result<Self> {
+    pub fn new(config_store: Arc<ConfigStore>) -> Result<Self> {
         let state_path = default_updater_state_path();
         let cache_dir = default_updates_cache_dir();
         let default_endpoint = COMPILE_TIME_UPDATE_BASE_URL
@@ -134,7 +132,6 @@ impl UpdaterService {
         let allow_loopback =
             std::env::var("OTOHA_ALLOW_LOOPBACK_UPDATE_HTTP").is_ok_and(|v| v == "1");
         Self::new_custom(
-            runtime_endpoint,
             config_store,
             state_path,
             cache_dir,
@@ -148,7 +145,6 @@ impl UpdaterService {
     /// 可注入路径、公钥环与端点的构造函数（用于本地集成测试与自定义部署）。
     #[allow(clippy::too_many_arguments)]
     pub fn new_custom(
-        runtime_endpoint: String,
         config_store: Arc<ConfigStore>,
         state_path: PathBuf,
         cache_dir: PathBuf,
@@ -187,7 +183,6 @@ impl UpdaterService {
         let http = build_http_client(allow_loopback_http)?;
         let (progress_tx, _) = broadcast::channel(64);
         Ok(Self {
-            runtime_endpoint,
             config_store,
             state_path,
             cache_dir,
@@ -1079,7 +1074,10 @@ impl UpdaterService {
         F: FnMut(UpdateProgressEvent),
     {
         if !can_auto_update_app() {
-            let msg = "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh";
+            let msg = format!(
+                "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：{}",
+                crate::platform::linux_upgrade_command_hint()
+            );
             return Err(anyhow::Error::new(UpdaterError::unsupported(msg)));
         }
 
@@ -1185,7 +1183,10 @@ impl UpdaterService {
     /// 对照已验签目录二次校验本地暂存程序包，返回已验签路径与校验值供前台 `otohactl apply-bundle` 执行落盘与提权。
     pub fn prepare_staged_app_update(&self, version: &str) -> Result<PreparedAppUpdate> {
         if !can_auto_update_app() {
-            let msg = "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh";
+            let msg = format!(
+                "当前安装方式不支持内建自动更新，请使用官方安装脚本升级：{}",
+                crate::platform::linux_upgrade_command_hint()
+            );
             return Err(anyhow::Error::new(UpdaterError::unsupported(msg)));
         }
         let (staged, auth_asset) = {
