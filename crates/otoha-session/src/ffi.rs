@@ -274,9 +274,9 @@ pub unsafe extern "C" fn otoha_scheme_display_name(
         Some("自然码双拼") => c"自然码双拼".as_ptr(),
         Some("微软双拼") => c"微软双拼".as_ptr(),
         Some("搜狗双拼") => c"搜狗双拼".as_ptr(),
-        Some("智能 ABC") => c"智能 ABC".as_ptr(),
+        Some("智能 ABC 双拼") => c"智能 ABC 双拼".as_ptr(),
         Some("紫光双拼") => c"紫光双拼".as_ptr(),
-        Some("拼音加加") => c"拼音加加".as_ptr(),
+        Some("拼音加加双拼") => c"拼音加加双拼".as_ptr(),
         Some("自定义双拼") => c"自定义双拼".as_ptr(),
         _ => ptr::null(),
     }

@@ -51,7 +51,7 @@ fn make_sample_catalog(
                     "security_fix": false,
                     "notes_md": "初始版本",
                     "release_page_url": "https://github.com/sakura-madoromi/otoha-ime/releases/tag/v0.4.0",
-                    "linux_hint": "yay -Syu otoha",
+                    "linux_hint": "curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh",
                     "assets": {}
                 },
                 {
@@ -63,7 +63,7 @@ fn make_sample_catalog(
                     "security_fix": true,
                     "notes_md": "修复安全问题",
                     "release_page_url": "https://github.com/sakura-madoromi/otoha-ime/releases/tag/v0.4.1",
-                    "linux_hint": "yay -Syu otoha",
+                    "linux_hint": "curl -fsSL https://dl.otoha.madoromi.dev/install.sh | sh",
                     "assets": {}
                 }
             ]

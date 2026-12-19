@@ -321,3 +321,47 @@ export type InstalledSaePatch = { patch_id: string, model_id: string, patch_name
  */
 source: "external" | "embedded", active: boolean, sites: Array<string>, total_features: number, size_bytes: number, edits_json: string | null, imported_at: string | null, };
 
+export type MirrorUrl = { name: string, url: string, priority?: number, region?: string, };
+
+export type BinaryAsset = { filename: string, size_bytes: number, sha256: string, mirrors: Array<MirrorUrl>, };
+
+export type AppReleaseEntry = { version: string, channel: string, preferred: boolean, published_at: string, min_upgrade_from?: string, yanked: boolean, security_fix: boolean, notes_md: string, release_page_url?: string, linux_hint?: string, assets: { [key in string]?: BinaryAsset }, };
+
+export type ModelMetrics = { ob_challenge_p1?: number, ob_natural_p1?: number, pd_p1?: number, tp_p1?: number, p50_ms?: number, };
+
+export type ModelReleaseEntry = { model_id: string, display_name: string, version: string, track: string, preferred: boolean, recommended_for_track: boolean, published_at: string, min_runtime_version: string, max_runtime_version?: string, required_capabilities: Array<string>, deprecated: boolean, superseded_by?: string, license: string, summary: string, notes_md: string, metrics?: ModelMetrics, filename: string, size_bytes: number, sha256: string, mirrors: Array<MirrorUrl>, };
+
+export type LexiconReleaseEntry = { lexicon_id: string, display_name: string, version: string, role: string, published_at: string, min_runtime_version: string, max_runtime_version?: string, required_capabilities: Array<string>, domain_tags: Array<string>, entry_count?: number | null, recommended_load_mode?: string, deprecated: boolean, superseded_by?: string, license: string, summary: string, notes_md: string, filename: string, size_bytes: number, sha256: string, mirrors: Array<MirrorUrl>, };
+
+export type RuleReleaseEntry = { rule_id: string, display_name: string, version: string, published_at: string, min_runtime_version: string, max_runtime_version?: string, rhai_api_version: number, required_capabilities: Array<string>, permissions: Array<string>, hooks: Array<string>, deprecated: boolean, superseded_by?: string, license: string, summary: string, notes_md: string, filename: string, size_bytes: number, sha256: string, mirrors: Array<MirrorUrl>, };
+
+export type LexiconsCatalog = { releases: Array<LexiconReleaseEntry>, };
+
+export type RulesCatalog = { releases: Array<RuleReleaseEntry>, };
+
+export type AnnouncementEntry = { id: string, level: string, title: string, body: string, action_label?: string, action_url?: string, target_os?: Array<string>, min_app_version?: string, max_app_version?: string, starts_at: string, expires_at?: string, dismissible: boolean, };
+
+export type AppsCatalog = { preferred_version: string, preferred_by_channel: { [key in string]?: string }, releases: Array<AppReleaseEntry>, };
+
+export type ModelsCatalog = { preferred_model_id: string, preferred_by_track: { [key in string]?: string }, releases: Array<ModelReleaseEntry>, };
+
+export type CatalogFeatureFlags = Record<string, never>;
+
+export type CatalogPayload = { schema_version: number, catalog_seq: number, published_at: string, apps: AppsCatalog, models: ModelsCatalog, lexicons: LexiconsCatalog, rules: RulesCatalog, announcements: Array<AnnouncementEntry>, feature_flags: CatalogFeatureFlags, };
+
+export type HeartbeatPayload = { client_id: string, os: string, arch: string, app_version: string, model_id: string, channel: string, };
+
+export type StagedAppUpdate = { version: string, filename: string, path: string, sha256: string, size_bytes: number, staged_at: string, };
+
+export type UpdateProgressEvent = { kind: string, target_id: string, stage: string, mirror_name: string, downloaded_bytes: number, total_bytes: number, percent: number, message: string, };
+
+export type UpdaterSettingsView = { consent_decided: boolean, update_check_enabled: boolean, telemetry_enabled: boolean, client_id: string | null, last_telemetry_utc_day: string | null, auto_update_model: boolean, auto_update_packs: boolean, model_update_scope: string, auto_download_app_update: boolean, channel: string, pinned_model_id: string | null, previous_model_id: string | null, last_auto_updated_model_id: string | null, custom_endpoint: string | null, };
+
+export type ConsentSubmission = { update_check_enabled: boolean, telemetry_enabled: boolean, auto_update_model?: boolean, };
+
+export type UpdaterSettingsPatch = { update_check_enabled?: boolean, telemetry_enabled?: boolean, auto_update_model?: boolean, auto_update_packs?: boolean, model_update_scope?: string, auto_download_app_update?: boolean, channel?: string, custom_endpoint?: string, };
+
+export type UpdaterStateSnapshot = { app_version: string, os: string, arch: string, can_auto_update_app: boolean, background_poller_active: boolean, poll_interval_secs: number, endpoint_configured: boolean, effective_endpoint: string, checking: boolean, busy_task: string | null, last_checked_at: string | null, last_error: string | null, verified_sig_format: string | null, verified_key_id: string | null, verified_catalog_seq: number, settings: UpdaterSettingsView, app_update_available: boolean, preferred_app_release: AppReleaseEntry | null, staged_app_update: StagedAppUpdate | null, catalog: CatalogPayload | null, active_announcements: Array<AnnouncementEntry>, all_matching_announcements: Array<AnnouncementEntry>, };
+
+export type ServiceStatus = { platform: string, manager: string, runtime_online: boolean, runtime_service_installed: boolean, runtime_service_enabled: boolean, background_updater_active: boolean, update_poll_interval_secs: number, runtime_bin: string, ctl_bin: string, };
+

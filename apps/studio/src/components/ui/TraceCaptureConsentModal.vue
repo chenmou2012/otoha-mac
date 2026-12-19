@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-vue-next";
 import { api } from "../../composables/useApi";
+import { useClipboardCopy } from "../../composables/useClipboardCopy";
 import type { TraceKeyInfo } from "../../types/runtime";
 
 const props = defineProps<{
@@ -32,7 +33,8 @@ const validating = ref(false);
 const keyError = ref("");
 const validatedKey = ref<TraceKeyInfo | null>(null);
 const gpgGuideOpen = ref(false);
-const copiedCmd = ref(false);
+const { isCopied: isGpgCopied, copy: copyClipboard } = useClipboardCopy({ durationMs: 1800 });
+const copiedCmd = computed(() => isGpgCopied("gpg"));
 
 const remainingSeconds = ref(10);
 const checkedManifest = ref(false);
@@ -40,7 +42,6 @@ const checkedPrivateKey = ref(false);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
-let copyTimer: ReturnType<typeof setTimeout> | null = null;
 let validateReqSeq = 0;
 
 const GPG_KEYGEN_SNIPPET = `# 1. 使用系统本机 GPG 生成专属密钥对（请妥善保存私钥与口令）
@@ -133,7 +134,6 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleEscapeKey);
   validateReqSeq += 1;
   stopCountdown();
-  if (copyTimer) clearTimeout(copyTimer);
 });
 
 const formattedFingerprint = computed(() => {
@@ -239,16 +239,7 @@ async function handleFileSelected(ev: Event) {
 }
 
 async function copyGpgGuide() {
-  try {
-    await navigator.clipboard.writeText(GPG_KEYGEN_SNIPPET);
-    copiedCmd.value = true;
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      copiedCmd.value = false;
-    }, 1800);
-  } catch {
-    // 忽略剪贴板权限异常
-  }
+  await copyClipboard(GPG_KEYGEN_SNIPPET, "gpg");
 }
 
 function proceedToStep2() {

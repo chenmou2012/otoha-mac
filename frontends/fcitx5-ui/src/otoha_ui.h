@@ -80,6 +80,7 @@ class OtohaUI final : public fcitx::UserInterface {
   bool initialized_ = false;
   bool suspended_ = true;
   uint64_t last_commit_ms_ = 0;
+  fcitx::TrackableObjectReference<fcitx::InputContext> last_commit_ic_;
   std::string studio_prefs_path_;
   std::string last_display_;
   std::time_t studio_prefs_mtime_sec_ = 0;

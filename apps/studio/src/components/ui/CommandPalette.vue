@@ -2,6 +2,7 @@
 /** Fluent 风格命令面板（Ctrl+K）：支持键盘上下选择、关键词过滤、页面跳转与实时操作。 */
 import { computed, nextTick, ref, watch } from "vue";
 import { CornerDownLeft, Search } from "lucide-vue-next";
+import { isMacPlatform } from "../../utils/platform";
 
 export interface PaletteCommand {
   id: string;
@@ -25,8 +26,6 @@ const emit = defineEmits<{
 const query = ref("");
 const activeIdx = ref(0);
 const inputRef = ref<HTMLInputElement | null>(null);
-const isMacPlatform =
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 const paletteShortcutLabel = isMacPlatform ? "⌘K" : "Ctrl+K";
 
 const filtered = computed(() => {

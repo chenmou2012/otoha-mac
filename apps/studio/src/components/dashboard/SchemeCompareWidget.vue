@@ -1,29 +1,20 @@
 <script setup lang="ts">
 /** 全拼与各双拼方案的真实打字效率对比表。 */
+import {
+  formatSchemeLabel,
+  LEGACY_SCHEME_LABELS,
+  SCHEME_LABELS,
+} from "../../composables/navigation";
 import type { SchemeStatsRow } from "../../types/runtime";
 
 defineProps<{ schemes: SchemeStatsRow[] }>();
 
-const SCHEME_NAMES: Record<string, string> = {
-  full_pinyin: "全拼",
-  flypy: "小鹤双拼",
-  zrm: "自然码双拼",
-  mspy: "微软双拼",
-  sogou: "搜狗双拼",
-  abc: "智能 ABC",
-  ziguang: "紫光双拼",
-  jiajia: "拼音加加",
-  custom: "自定义双拼",
-  otoha_double_pinyin_flypy: "小鹤双拼（旧）",
-  otoha_rime_ice: "全拼（旧）",
-};
-
 function labelOf(id: string): string {
-  return SCHEME_NAMES[id] ?? id;
+  return formatSchemeLabel(id, true);
 }
 
 function shortIdOf(id: string): string | null {
-  if (!(id in SCHEME_NAMES)) return null;
+  if (!(id in SCHEME_LABELS) && !(id in LEGACY_SCHEME_LABELS)) return null;
   if (id.startsWith("otoha_")) return "legacy";
   return id;
 }

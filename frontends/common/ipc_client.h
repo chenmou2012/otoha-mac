@@ -52,7 +52,6 @@ class IpcClient {
   /// - 超时时断开可能滞后错位的旧连接但施加 0 ms 冷却，绝不触发 1 秒雪崩。
   IpcStatus roundtrip_ex(const std::string& json_line, std::string* reply_line,
                          int timeout_ms = -1);
-  bool roundtrip(const std::string& json_line, std::string* reply_line, int timeout_ms = -1);
 
   /// 供单元测试注入自定义拉起钩子与冷却时间。
   void set_autostart_hooks_for_test(LaunchFn launcher, uint64_t cooldown_us = 5000000ULL);
@@ -61,7 +60,6 @@ class IpcClient {
   static std::string resolve_endpoint();
   static int default_sync_timeout_ms();
   static int config_sync_timeout_ms();
-  static int sync_timeout_ms_for_syllables(size_t syllables);
 
  private:
   uint64_t disconnect_cooldown_us() const;

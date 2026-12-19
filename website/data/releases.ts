@@ -116,8 +116,7 @@ export interface ReleasesManifest {
     published_at: string;
     notes: string;
     release_page_url: string;
-    linux_install_cmd?: string;
-    linux_aur_cmd: string;
+    linux_install_cmd: string;
     linux?: LinuxPortableRelease | null;
     windows: WindowsInstallerRelease | null;
   };

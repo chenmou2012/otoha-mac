@@ -1,4 +1,5 @@
 /** 纯原生 SVG 本地打字统计分享卡片生成器（零外链资源、零 foreignObject、纯脱敏数字）。 */
+import { formatSchemeLabel } from "../composables/navigation";
 import type {
   DailyPoint,
   HourlyPoint,
@@ -34,20 +35,6 @@ const FONT_SANS =
   "'Geist Variable', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif";
 const FONT_MONO =
   "'Geist Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, 'Noto Sans CJK SC', monospace";
-
-const SCHEME_LABELS: Record<string, string> = {
-  full_pinyin: "全拼",
-  flypy: "小鹤双拼",
-  zrm: "自然码双拼",
-  mspy: "微软双拼",
-  sogou: "搜狗双拼",
-  abc: "智能 ABC",
-  ziguang: "紫光双拼",
-  jiajia: "拼音加加",
-  custom: "自定义双拼",
-  otoha_double_pinyin_flypy: "小鹤双拼",
-  otoha_rime_ice: "全拼",
-};
 
 const RANGE_LABELS: Record<StatsRange, string> = {
   today: "今日统计",
@@ -173,13 +160,19 @@ function topSchemeLabel(report: StatsReport): string | null {
   const sorted = [...report.schemes].sort((a, b) => b.chars - a.chars);
   const top = sorted[0];
   if (!top || top.chars <= 0) return null;
-  return SCHEME_LABELS[top.scheme] ?? top.scheme;
+  return formatSchemeLabel(top.scheme);
 }
 
 function formatReadableModelName(rawId: string): string {
   const trimmed = rawId.trim();
   if (!trimmed || trimmed === "unknown") return "";
-  // 将标准检查点代号 otoha-20261202y-... 精简为可读名 Otoha-1202y
+  // 将 V2 正式模型代号 otoha-v2-flash-1217-w4dec-i8 / otoha-v2-pro-1215-w4i8 格式化为 Otoha V2 Flash 1217
+  const v2 = trimmed.match(/^otoha-v(\d+)-([a-z]+)-(\d{4})(?:-|$)/i);
+  if (v2) {
+    const tier = v2[2].charAt(0).toUpperCase() + v2[2].slice(1).toLowerCase();
+    return `Otoha V${v2[1]} ${tier} ${v2[3]}`;
+  }
+  // 将旧版 V1 检查点代号 otoha-20261202y-... 精简为可读名 Otoha-1202y
   const m = trimmed.match(/^otoha-(\d{4})(\d{4}[a-z]?)(?:-|$)/i);
   if (m) {
     return `Otoha-${m[2]}`;

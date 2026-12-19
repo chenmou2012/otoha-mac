@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-vue-next";
 import ToggleSwitch from "../ui/ToggleSwitch.vue";
+import { formatBytes } from "../../utils/format";
 import { isSemverNewer } from "../../utils/semver";
 import type {
   InstalledLexiconPack,
@@ -90,13 +91,6 @@ const PERMISSION_LABELS: Record<string, string> = {
   rewrite_commit: "改写上屏文本",
 };
 
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${bytes} B`;
-}
-
 const packProgress = computed(() => {
   const prog = props.updateProgress;
   if (!prog || prog.stage === "done") return null;
@@ -136,37 +130,33 @@ function installRecommendedLexiconBundle() {
   );
 }
 
-interface MergedLexiconItem {
+interface SortableMergedPack {
   id: string;
-  installed: InstalledLexiconPack | null;
-  remote: LexiconReleaseEntry | null;
+  installed: { enabled: boolean; order_index: number | null; valid: boolean; version: string } | null;
+  remote: { version: string; deprecated?: boolean; summary: string } | null;
   hasUpdate: boolean;
-  displayName: string;
   description: string;
-  role: string;
-  domainTags: string[];
-  license: string;
-  sizeBytes: number;
 }
 
-const mergedLexicons = computed<MergedLexiconItem[]>(() => {
-  const map = new Map<string, MergedLexiconItem>();
-  for (const inst of props.lexiconPacks) {
-    map.set(inst.lexicon_id, {
-      id: inst.lexicon_id,
-      installed: inst,
-      remote: null,
-      hasUpdate: false,
-      displayName: inst.display_name || inst.lexicon_id,
-      description: inst.description,
-      role: inst.role,
-      domainTags: inst.domain_tags,
-      license: inst.license,
-      sizeBytes: inst.size_bytes,
-    });
+function mergeAndSortPacks<
+  TInst extends { enabled: boolean; order_index: number | null; valid: boolean; version: string },
+  TRel extends { version: string; deprecated?: boolean; summary: string },
+  TMerged extends SortableMergedPack & { installed: TInst | null; remote: TRel | null },
+>(
+  installedList: TInst[],
+  remoteList: TRel[],
+  getInstId: (i: TInst) => string,
+  getRelId: (r: TRel) => string,
+  fromInstalled: (i: TInst) => TMerged,
+  fromRemote: (r: TRel) => TMerged,
+): TMerged[] {
+  const map = new Map<string, TMerged>();
+  for (const inst of installedList) {
+    map.set(getInstId(inst), fromInstalled(inst));
   }
-  for (const rel of props.updaterState?.catalog?.lexicons?.releases ?? []) {
-    const existing = map.get(rel.lexicon_id);
+  for (const rel of remoteList) {
+    const id = getRelId(rel);
+    const existing = map.get(id);
     if (existing) {
       existing.remote = rel;
       existing.hasUpdate =
@@ -175,18 +165,7 @@ const mergedLexicons = computed<MergedLexiconItem[]>(() => {
         isSemverNewer(rel.version, existing.installed!.version);
       if (!existing.description && rel.summary) existing.description = rel.summary;
     } else if (!rel.deprecated) {
-      map.set(rel.lexicon_id, {
-        id: rel.lexicon_id,
-        installed: null,
-        remote: rel,
-        hasUpdate: false,
-        displayName: rel.display_name || rel.lexicon_id,
-        description: rel.summary,
-        role: rel.role,
-        domainTags: rel.domain_tags,
-        license: rel.license,
-        sizeBytes: rel.size_bytes,
-      });
+      map.set(id, fromRemote(rel));
     }
   }
   return Array.from(map.values()).sort((a, b) => {
@@ -200,7 +179,53 @@ const mergedLexicons = computed<MergedLexiconItem[]>(() => {
     }
     return a.id.localeCompare(b.id);
   });
-});
+}
+
+interface MergedLexiconItem {
+  id: string;
+  installed: InstalledLexiconPack | null;
+  remote: LexiconReleaseEntry | null;
+  hasUpdate: boolean;
+  displayName: string;
+  description: string;
+  role: string;
+  domainTags: string[];
+  license: string;
+  sizeBytes: number;
+}
+
+const mergedLexicons = computed<MergedLexiconItem[]>(() =>
+  mergeAndSortPacks<InstalledLexiconPack, LexiconReleaseEntry, MergedLexiconItem>(
+    props.lexiconPacks,
+    props.updaterState?.catalog?.lexicons?.releases ?? [],
+    (i) => i.lexicon_id,
+    (r) => r.lexicon_id,
+    (inst) => ({
+      id: inst.lexicon_id,
+      installed: inst,
+      remote: null,
+      hasUpdate: false,
+      displayName: inst.display_name || inst.lexicon_id,
+      description: inst.description,
+      role: inst.role,
+      domainTags: inst.domain_tags,
+      license: inst.license,
+      sizeBytes: inst.size_bytes,
+    }),
+    (rel) => ({
+      id: rel.lexicon_id,
+      installed: null,
+      remote: rel,
+      hasUpdate: false,
+      displayName: rel.display_name || rel.lexicon_id,
+      description: rel.summary,
+      role: rel.role,
+      domainTags: rel.domain_tags,
+      license: rel.license,
+      sizeBytes: rel.size_bytes,
+    }),
+  ),
+);
 
 interface MergedRuleItem {
   id: string;
@@ -215,10 +240,13 @@ interface MergedRuleItem {
   trippedScripts: { script_id: string; trip_reason?: string | null }[];
 }
 
-const mergedRules = computed<MergedRuleItem[]>(() => {
-  const map = new Map<string, MergedRuleItem>();
-  for (const inst of props.rulePacks) {
-    map.set(inst.rule_id, {
+const mergedRules = computed<MergedRuleItem[]>(() =>
+  mergeAndSortPacks<InstalledRulePack, RuleReleaseEntry, MergedRuleItem>(
+    props.rulePacks,
+    props.updaterState?.catalog?.rules?.releases ?? [],
+    (i) => i.rule_id,
+    (r) => r.rule_id,
+    (inst) => ({
       id: inst.rule_id,
       installed: inst,
       remote: null,
@@ -229,44 +257,21 @@ const mergedRules = computed<MergedRuleItem[]>(() => {
       license: inst.license,
       sizeBytes: inst.size_bytes,
       trippedScripts: inst.health.filter((h) => h.tripped),
-    });
-  }
-  for (const rel of props.updaterState?.catalog?.rules?.releases ?? []) {
-    const existing = map.get(rel.rule_id);
-    if (existing) {
-      existing.remote = rel;
-      existing.hasUpdate =
-        !rel.deprecated &&
-        Boolean(existing.installed?.valid) &&
-        isSemverNewer(rel.version, existing.installed!.version);
-      if (!existing.description && rel.summary) existing.description = rel.summary;
-    } else if (!rel.deprecated) {
-      map.set(rel.rule_id, {
-        id: rel.rule_id,
-        installed: null,
-        remote: rel,
-        hasUpdate: false,
-        displayName: rel.display_name || rel.rule_id,
-        description: rel.summary,
-        permissions: rel.permissions,
-        license: rel.license,
-        sizeBytes: rel.size_bytes,
-        trippedScripts: [],
-      });
-    }
-  }
-  return Array.from(map.values()).sort((a, b) => {
-    const aEn = a.installed?.enabled ? 0 : a.installed ? 1 : 2;
-    const bEn = b.installed?.enabled ? 0 : b.installed ? 1 : 2;
-    if (aEn !== bEn) return aEn - bEn;
-    if (aEn === 0) {
-      const aOrd = a.installed?.order_index ?? 9999;
-      const bOrd = b.installed?.order_index ?? 9999;
-      if (aOrd !== bOrd) return aOrd - bOrd;
-    }
-    return a.id.localeCompare(b.id);
-  });
-});
+    }),
+    (rel) => ({
+      id: rel.rule_id,
+      installed: null,
+      remote: rel,
+      hasUpdate: false,
+      displayName: rel.display_name || rel.rule_id,
+      description: rel.summary,
+      permissions: rel.permissions,
+      license: rel.license,
+      sizeBytes: rel.size_bytes,
+      trippedScripts: [],
+    }),
+  ),
+);
 
 function loadSettingsDraft(pack: InstalledRulePack) {
   for (const k of Object.keys(settingsDraft)) {
@@ -331,23 +336,23 @@ function submitRuleSettings(pack: InstalledRulePack) {
   emit("save-rule-settings", pack.rule_id, payload);
 }
 
-function submitLocalOlp() {
+function submitLocalPack(kind: "lexicon" | "rule") {
   if (!props.online || props.saving) return;
-  const path = localOlpPath.value.trim();
+  const pathRef = kind === "lexicon" ? localOlpPath : localOrpPath;
+  const openRef = kind === "lexicon" ? showOlpImport : showOrpImport;
+  const path = pathRef.value.trim();
   if (!path) return;
-  emit("import-lexicon", path, true);
-  localOlpPath.value = "";
-  showOlpImport.value = false;
+  if (kind === "lexicon") {
+    emit("import-lexicon", path, true);
+  } else {
+    emit("import-rule", path, true);
+  }
+  pathRef.value = "";
+  openRef.value = false;
 }
 
-function submitLocalOrp() {
-  if (!props.online || props.saving) return;
-  const path = localOrpPath.value.trim();
-  if (!path) return;
-  emit("import-rule", path, true);
-  localOrpPath.value = "";
-  showOrpImport.value = false;
-}
+const submitLocalOlp = () => submitLocalPack("lexicon");
+const submitLocalOrp = () => submitLocalPack("rule");
 
 function isFirstEnabled(id: string, list: string[]): boolean {
   return list.indexOf(id) <= 0;

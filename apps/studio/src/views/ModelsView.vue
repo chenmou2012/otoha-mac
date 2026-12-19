@@ -19,6 +19,7 @@ import SegmentedControl from "../components/ui/SegmentedControl.vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
 import ToggleSwitch from "../components/ui/ToggleSwitch.vue";
 import { INFERENCE_CENTER_TITLE } from "../composables/navigation";
+import { formatMiB } from "../utils/format";
 import { compareSemver } from "../utils/semver";
 import type {
   InstalledLexiconPack,
@@ -240,10 +241,6 @@ watch(
   },
   { immediate: true, deep: true },
 );
-
-function formatMiB(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
 
 watch(
   () => [props.saving, props.activeModelId] as const,

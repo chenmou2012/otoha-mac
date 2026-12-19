@@ -136,37 +136,41 @@ bool is_executable_file(const std::string& path) {
          ::access(path.c_str(), X_OK) == 0;
 }
 
-/// 按优先级查找必装的 `otohactl`：`OTOHA_CTL_BIN` → `~/.local/bin/otohactl` → `/usr/bin/otohactl` → PATH。
-std::string locate_unix_ctl_bin() {
-  const char* env_bin = std::getenv("OTOHA_CTL_BIN");
-  if (env_bin && env_bin[0]) {
-    std::string p(env_bin);
-    return is_executable_file(p) ? p : std::string();
+#endif
+
+}  // namespace
+
+#ifndef _WIN32
+
+std::string locate_otoha_bin(const std::string& name, const char* env_override) {
+  if (env_override && env_override[0]) {
+    const char* env_bin = std::getenv(env_override);
+    if (env_bin && env_bin[0]) {
+      std::string p(env_bin);
+      return is_executable_file(p) ? p : std::string();
+    }
   }
   if (const char* otoha_home = std::getenv("OTOHA_HOME"); otoha_home && otoha_home[0]) {
-    std::string portable = std::string(otoha_home) + "/current/bin/otohactl";
+    std::string portable = std::string(otoha_home) + "/current/bin/" + name;
     if (is_executable_file(portable)) return portable;
   }
   if (const char* home = std::getenv("HOME"); home && home[0]) {
-    std::string local = std::string(home) + "/.local/bin/otohactl";
-    if (is_executable_file(local)) return local;
-    std::string portable = std::string(home) + "/.otoha/current/bin/otohactl";
+    std::string portable = std::string(home) + "/.otoha/current/bin/" + name;
     if (is_executable_file(portable)) return portable;
+    std::string local = std::string(home) + "/.local/bin/" + name;
+    if (is_executable_file(local)) return local;
   }
-  const char* candidates[] = {
-      "/usr/bin/otohactl",
-      "/usr/local/bin/otohactl",
-  };
-  for (const char* c : candidates) {
-    if (is_executable_file(c)) return c;
+  for (const char* dir : {"/usr/bin/", "/usr/local/bin/"}) {
+    std::string cand = std::string(dir) + name;
+    if (is_executable_file(cand)) return cand;
   }
-  return "otohactl";
+  return name;
 }
 
-/// 采用双 fork 脱离父进程组，后台非阻塞执行 `otohactl`，避免在输入法宿主进程中产生僵尸子进程。
+/// 采用双 fork 脱离父进程组，后台非阻塞执行子进程，避免在输入法宿主进程中产生僵尸子进程。
 ///
 /// 关键并发安全约束：在多线程宿主进程（如 `fcitx5`）内调用 `::fork()` 后，子进程仅允许调用
-/// async-signal-safe 系统调用，因此 `argv` 指针表必须在 `::fork()` 之前完成构造，且显式关闭继承的 fd >= 3。
+/// async-signal-safe 系统调用，因此 `argv` 指针表与 `sysconf(_SC_OPEN_MAX)` 必须在 `::fork()` 之前完成。
 bool spawn_detached_unix(const std::string& bin, const std::vector<std::string>& args) {
   if (bin.empty()) return false;
   std::vector<char*> argv;
@@ -211,8 +215,6 @@ bool spawn_detached_unix(const std::string& bin, const std::vector<std::string>&
 }
 
 #endif
-
-}  // namespace
 
 bool probe_runtime_endpoint(const std::string& endpoint) {
   if (endpoint.empty()) return false;
@@ -264,7 +266,7 @@ bool launch_otoha_runtime_once(const std::string& endpoint) {
   CloseHandle(pi.hProcess);
   return true;
 #else
-  const std::string bin = locate_unix_ctl_bin();
+  const std::string bin = locate_otoha_bin("otohactl", "OTOHA_CTL_BIN");
   if (bin.empty()) return false;
   return spawn_detached_unix(bin, {"--endpoint", endpoint, "service", "ensure"});
 #endif

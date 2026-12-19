@@ -462,5 +462,24 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn builtin_double_pinyin_names_match_canonical_labels() {
+        let defs = builtin_double_pinyin_defs();
+        let actual: Vec<(&str, &str)> = defs
+            .iter()
+            .map(|d| (d.id.as_str(), d.name.as_str()))
+            .collect();
+        let expected = vec![
+            ("flypy", "小鹤双拼"),
+            ("zrm", "自然码双拼"),
+            ("mspy", "微软双拼"),
+            ("sogou", "搜狗双拼"),
+            ("abc", "智能 ABC 双拼"),
+            ("ziguang", "紫光双拼"),
+            ("jiajia", "拼音加加双拼"),
+        ];
+        assert_eq!(actual, expected);
+    }
 }
 

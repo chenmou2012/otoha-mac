@@ -105,8 +105,12 @@ OtohaUI::OtohaUI(fcitx::Instance* instance)
   initialized_ = true;
 
   // 监听上屏事件：KWin Wayland 的 zwp_input_panel_v1 会随上屏后的新光标瞬移，
-  // 记录最近上屏时间戳以便 Wayland 上屏时跳过淡出，避免“跳到新光标再淡出”的割裂感。
-  auto on_commit = [this](fcitx::Event&) { last_commit_ms_ = monotonicNowMs(); };
+  // 仅记录对应 InputContext 的最近上屏时间戳，避免跨窗口切换误抑制淡出。
+  auto on_commit = [this](fcitx::Event& ev) {
+    auto* ic = static_cast<fcitx::InputContextEvent&>(ev).inputContext();
+    last_commit_ms_ = monotonicNowMs();
+    last_commit_ic_ = ic ? ic->watch() : fcitx::TrackableObjectReference<fcitx::InputContext>{};
+  };
   commit_handler_ = instance_->watchEvent(
       fcitx::EventType::InputContextCommitString, fcitx::EventWatcherPhase::Default, on_commit);
   commit_cursor_handler_ = instance_->watchEvent(
@@ -430,9 +434,10 @@ void OtohaUI::update(fcitx::UserInterfaceComponent component, fcitx::InputContex
     bool still_drawing = pushSnapshotFromInputContext(ic, scale, 0, has_content);
     if (!has_content && still_drawing) {
       const uint64_t now_ms = monotonicNowMs();
-      // 若刚刚发生上屏（<=120ms），KWin 会立刻把 overlay panel 瞬移到新光标处，
-      // 此时跳过淡出立刻隐去，彻底消除上屏位置割裂；Esc/退格清空等未上屏场景照常淡出。
-      if (last_commit_ms_ > 0 && now_ms - last_commit_ms_ <= 120ULL) {
+      // 若同一 InputContext 刚刚发生上屏（<=120ms），KWin 会立刻把 overlay panel 瞬移到新光标处，
+      // 此时跳过淡出立刻隐去，彻底消除上屏位置割裂；跨窗口或 Esc/退格清空等场景照常淡出。
+      if (last_commit_ms_ > 0 && last_commit_ic_.isValid() && last_commit_ic_.get() == ic &&
+          now_ms - last_commit_ms_ <= 120ULL) {
         if (renderer_) otoha_ui_reset_immediate(renderer_);
         still_drawing = false;
       }

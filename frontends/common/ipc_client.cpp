@@ -58,10 +58,6 @@ int IpcClient::config_sync_timeout_ms() {
   return static_cast<int>(otoha_ipc_config_timeout_ms(env, len));
 }
 
-int IpcClient::sync_timeout_ms_for_syllables(size_t /*syllables*/) {
-  return default_sync_timeout_ms();
-}
-
 uint64_t IpcClient::disconnect_cooldown_us() const {
   const uint64_t base = otoha_ipc_disconnect_cooldown_us();
   if (test_launch_fn_) {
@@ -154,7 +150,6 @@ void IpcClient::set_autostart_hooks_for_test(LaunchFn launcher, uint64_t cooldow
   test_launch_fn_ = std::move(launcher);
   autostart_cooldown_us_ = cooldown_us;
   reset_autostart_state();
-  last_autostart_us_ = 0;
   reconnect_at_us_ = 0;
 }
 
@@ -541,10 +536,6 @@ IpcStatus IpcClient::roundtrip_ex(const std::string& json_line, std::string* rep
     return rst;
   }
   return IpcStatus::Ok;
-}
-
-bool IpcClient::roundtrip(const std::string& json_line, std::string* reply_line, int timeout_ms) {
-  return roundtrip_ex(json_line, reply_line, timeout_ms) == IpcStatus::Ok;
 }
 
 }  // namespace otoha

@@ -25,9 +25,9 @@ pub(crate) fn scheme_display_name(id: &str) -> &str {
         "zrm" => "自然码双拼",
         "mspy" => "微软双拼",
         "sogou" => "搜狗双拼",
-        "abc" => "智能 ABC",
+        "abc" => "智能 ABC 双拼",
         "ziguang" => "紫光双拼",
-        "jiajia" => "拼音加加",
+        "jiajia" => "拼音加加双拼",
         "custom" => "自定义双拼",
         other => other,
     }
@@ -182,17 +182,18 @@ pub(crate) fn build_tray_menu(app: &AppHandle) -> tauri::Result<(Menu<tauri::Wry
     )?;
 
     let scheme_submenu = Submenu::new(app, "输入方案（热切）", online)?;
-    for (sid, label) in [
-        ("full_pinyin", "全拼"),
-        ("flypy", "小鹤双拼"),
-        ("zrm", "自然码双拼"),
-        ("mspy", "微软双拼"),
-        ("sogou", "搜狗双拼"),
-        ("abc", "智能 ABC 双拼"),
-        ("ziguang", "紫光双拼"),
-        ("jiajia", "拼音加加双拼"),
-        ("custom", "自定义双拼"),
+    for sid in [
+        "full_pinyin",
+        "flypy",
+        "zrm",
+        "mspy",
+        "sogou",
+        "abc",
+        "ziguang",
+        "jiajia",
+        "custom",
     ] {
+        let label = scheme_display_name(sid);
         let active = active_scheme == sid;
         let item = CheckMenuItem::with_id(
             app,

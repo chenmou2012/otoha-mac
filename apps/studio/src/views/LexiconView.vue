@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /** 词库与短语页：专注管理自定义短语、内置输入快捷工具与本地自学习短语。 */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import {
-  AlertTriangle,
   Check,
   Copy,
   EyeOff,
@@ -14,11 +13,15 @@ import {
   Upload,
   X,
 } from "lucide-vue-next";
+import ClearLearningModal from "../components/ui/ClearLearningModal.vue";
 import DisclosureSection from "../components/ui/DisclosureSection.vue";
+import ModalDialog from "../components/ui/ModalDialog.vue";
 import PageHeader from "../components/ui/PageHeader.vue";
 import SegmentedControl from "../components/ui/SegmentedControl.vue";
 import ToggleSwitch from "../components/ui/ToggleSwitch.vue";
-import { INFERENCE_CENTER_TITLE } from "../composables/navigation";
+import { INFERENCE_CENTER_TITLE, SCHEME_LABELS } from "../composables/navigation";
+import { useClipboardCopy } from "../composables/useClipboardCopy";
+import { formatBytes, formatMiB } from "../utils/format";
 import type {
   LearnedEntry,
   LearningStatus,
@@ -77,24 +80,23 @@ function switchSection(next: "phrases" | "learned") {
 const searchQuery = ref("");
 const learnedQuery = ref("");
 let learnedSearchTimer: ReturnType<typeof setTimeout> | null = null;
-let copiedBackupTimer: ReturnType<typeof setTimeout> | null = null;
 const clearModalOpen = ref(false);
-const clearIncludeStats = ref(false);
 const editingId = ref<string | null>(null);
 const showEditor = ref(false);
 const importModalOpen = ref(false);
 const importRawText = ref("");
 const importMerge = ref(true);
-const copiedBackup = ref(false);
 
-function handleEscapeKey(e: KeyboardEvent) {
-  if (e.key === "Escape") {
-    if (clearModalOpen.value) clearModalOpen.value = false;
-    if (importModalOpen.value) importModalOpen.value = false;
-  }
-}
+const { isCopied: isBackupCopied, copy: copyClipboard } = useClipboardCopy({
+  durationMs: 1800,
+  onSuccess: (msg) => {
+    if (msg) emit("notify", msg);
+  },
+  onError: (msg) => emit("notify", msg),
+});
+const copiedBackup = computed(() => isBackupCopied("backup"));
 
-onMounted(() => window.addEventListener("keydown", handleEscapeKey));
+const SCHEME_FILTER_OPTIONS = Object.entries(SCHEME_LABELS);
 
 function triggerLearnedSearch() {
   if (learnedSearchTimer) clearTimeout(learnedSearchTimer);
@@ -104,14 +106,9 @@ function triggerLearnedSearch() {
 }
 
 onBeforeUnmount(() => {
-  window.removeEventListener("keydown", handleEscapeKey);
   if (learnedSearchTimer) {
     clearTimeout(learnedSearchTimer);
     learnedSearchTimer = null;
-  }
-  if (copiedBackupTimer) {
-    clearTimeout(copiedBackupTimer);
-    copiedBackupTimer = null;
   }
 });
 
@@ -137,8 +134,7 @@ function isEntryActive(entry: LearnedEntry): boolean {
 }
 
 function formatDbSize(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-  return `${(bytes / 1024).toFixed(1)} KiB`;
+  return formatBytes(bytes);
 }
 
 function formatTimestamp(sec: number): string {
@@ -149,13 +145,11 @@ function formatTimestamp(sec: number): string {
 }
 
 function openClearModal() {
-  clearIncludeStats.value = false;
   clearModalOpen.value = true;
 }
 
-function confirmClearLearning() {
-  emit("clear-learning", clearIncludeStats.value);
-  clearModalOpen.value = false;
+function confirmClearLearning(includeStats: boolean) {
+  emit("clear-learning", includeStats);
 }
 
 const draft = reactive({
@@ -242,12 +236,8 @@ const filteredPhrases = computed(() => {
 const lexiconSummary = computed(() => {
   if (!props.lexicon?.loaded) return "未加载（请先导入 .omp 模型）";
   const total = props.lexicon.single_chars + props.lexicon.phrases_2_4;
-  return `已就绪 · 约 ${(total / 10000).toFixed(1)} 万词条 · ${formatSizeMiB(props.lexicon.size_bytes)}`;
+  return `已就绪 · 约 ${(total / 10000).toFixed(1)} 万词条 · ${formatMiB(props.lexicon.size_bytes, 2)}`;
 });
-
-function formatSizeMiB(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-}
 
 function toggleTool(key: keyof ToolsConfig, value: boolean) {
   if (!props.config) return;
@@ -338,18 +328,9 @@ function escapeBackupText(raw: string): string {
 
 async function copyBackupTsv() {
   const lines = props.phrases.map((p) => `${escapeBackupText(p.text)}\t${p.code}\t${p.weight}`);
-  try {
-    await navigator.clipboard.writeText(lines.join("\n"));
-    copiedBackup.value = true;
-    emit("notify", `已复制 ${lines.length} 条短语至剪贴板`);
-    if (copiedBackupTimer) clearTimeout(copiedBackupTimer);
-    copiedBackupTimer = setTimeout(() => {
-      copiedBackup.value = false;
-      copiedBackupTimer = null;
-    }, 1800);
-  } catch {
-    emit("notify", "剪贴板写入失败");
-  }
+  await copyClipboard(lines.join("\n"), "backup", {
+    successMessage: `已复制 ${lines.length} 条短语至剪贴板`,
+  });
 }
 
 function submitImport() {
@@ -609,15 +590,13 @@ function submitImport() {
               class="mt-1 w-full rounded-[6px] border border-border-strong bg-bg-panel px-2.5 py-1.5 text-xs text-text"
             >
               <option value="all">全部方案</option>
-              <option value="full_pinyin">全拼</option>
-              <option value="flypy">小鹤双拼</option>
-              <option value="zrm">自然码</option>
-              <option value="mspy">微软双拼</option>
-              <option value="sogou">搜狗双拼</option>
-              <option value="abc">智能 ABC</option>
-              <option value="ziguang">紫光双拼</option>
-              <option value="jiajia">拼音加加</option>
-              <option value="custom">自定义双拼</option>
+              <option
+                v-for="[schemeId, schemeLabel] in SCHEME_FILTER_OPTIONS"
+                :key="schemeId"
+                :value="schemeId"
+              >
+                {{ schemeLabel }}
+              </option>
             </select>
           </label>
         </div>
@@ -731,7 +710,7 @@ function submitImport() {
         <div class="grid grid-cols-2 divide-x divide-y divide-border-subtle sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
           <div class="px-4 py-3">
             <div class="text-xs text-text-muted">文件体积</div>
-            <div class="mono-num mt-0.5 text-sm font-semibold text-text">{{ formatSizeMiB(lexicon.size_bytes) }}</div>
+            <div class="mono-num mt-0.5 text-sm font-semibold text-text">{{ formatMiB(lexicon.size_bytes, 2) }}</div>
           </div>
           <div class="px-4 py-3">
             <div class="text-xs text-text-muted">有效音节</div>
@@ -765,114 +744,60 @@ function submitImport() {
     </DisclosureSection>
     </template>
 
-    <Teleport to="body">
-      <div
-        v-if="clearModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-        @click.self="clearModalOpen = false"
-      >
-        <div
-          class="flex w-full max-w-[480px] flex-col overflow-hidden rounded-[8px] border border-border-strong bg-bg-panel"
-          style="box-shadow: var(--shadow-modal)"
-        >
-          <header class="flex items-center justify-between border-b border-border bg-bg-sunken px-4 py-3">
-            <div class="flex items-center gap-2">
-              <AlertTriangle class="h-4 w-4 text-error" />
-              <h3 class="text-sm font-semibold text-text">确认清除全部个人学习记录</h3>
-            </div>
-            <button
-              type="button"
-              class="otoha-btn-ghost p-1 text-text-muted"
-              @click="clearModalOpen = false"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </header>
-          <div class="space-y-3 p-4 text-xs leading-relaxed text-text-secondary">
-            <p>
-              此操作将不可恢复地物理删除本机 <code class="font-mono text-text">user_learning.db</code>（含 WAL / SHM 附属文件）并清零内存与缓存。
-            </p>
-            <div class="rounded-[6px] border border-border bg-bg-sunken/70 px-3 py-2 text-text-muted">
-              您手动维护的自定义短语（<code class="font-mono">user_phrases.json</code>）将被完整保留。
-            </div>
-            <label class="flex cursor-pointer items-center gap-2 pt-1 text-xs text-text">
-              <input v-model="clearIncludeStats" type="checkbox" class="accent-primary" />
-              同时清空本地零明文打字统计（<code class="font-mono">stats.sqlite3</code>）
-            </label>
-          </div>
-          <footer class="flex items-center justify-end gap-2 border-t border-border bg-bg-sunken px-4 py-2.5">
-            <button
-              type="button"
-              class="rounded-[6px] border border-border-strong bg-bg-panel px-3 py-1.5 text-xs text-text-secondary hover:text-text"
-              @click="clearModalOpen = false"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              :disabled="saving"
-              class="inline-flex items-center gap-1.5 rounded-[6px] bg-error px-3.5 py-1.5 text-xs font-semibold text-text-on-color hover:opacity-90 disabled:opacity-45"
-              @click="confirmClearLearning"
-            >
-              <Trash2 class="h-3.5 w-3.5" />
-              确认彻底清除
-            </button>
-          </footer>
-        </div>
-      </div>
-    </Teleport>
+    <ClearLearningModal
+      :open="clearModalOpen"
+      :saving="saving"
+      :online="online"
+      @close="clearModalOpen = false"
+      @confirm="confirmClearLearning"
+    />
 
-    <Teleport to="body">
-      <div
-        v-if="importModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-        @click.self="importModalOpen = false"
-      >
-        <div
-          class="flex w-full max-w-[520px] flex-col overflow-hidden rounded-[8px] border border-border-strong bg-bg-panel"
-          style="box-shadow: var(--shadow-modal)"
+    <ModalDialog
+      :open="importModalOpen"
+      max-width-class="max-w-[520px]"
+      backdrop-class="bg-black/60"
+      panel-class="rounded-[8px] border border-border-strong bg-bg-panel"
+      @close="importModalOpen = false"
+    >
+      <header class="flex items-center justify-between border-b border-border bg-bg-sunken px-4 py-3">
+        <h3 class="text-sm font-semibold text-text">批量导入自定义短语（Rime / 搜狗格式）</h3>
+        <button
+          type="button"
+          class="otoha-btn-ghost p-1 text-text-muted"
+          @click="importModalOpen = false"
         >
-          <header class="flex items-center justify-between border-b border-border bg-bg-sunken px-4 py-3">
-            <h3 class="text-sm font-semibold text-text">批量导入自定义短语（Rime / 搜狗格式）</h3>
-            <button
-              type="button"
-              class="otoha-btn-ghost p-1 text-text-muted"
-              @click="importModalOpen = false"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </header>
-          <div class="space-y-3 p-4">
-            <textarea
-              v-model="importRawText"
-              rows="8"
-              placeholder="name@example.com	yx	100&#10;addr,1=上海市浦东新区..."
-              class="w-full rounded-[6px] border border-border-strong bg-bg-sunken p-3 font-mono text-xs text-text placeholder:text-text-muted focus:border-primary"
-            />
-            <label class="flex items-center gap-2 text-xs text-text-secondary">
-              <input v-model="importMerge" type="checkbox" class="accent-primary" />
-              合并到现有短语（取消勾选将覆盖现有短语）
-            </label>
-          </div>
-          <footer class="flex items-center justify-end gap-2 border-t border-border bg-bg-sunken px-4 py-2.5">
-            <button
-              type="button"
-              class="rounded-[6px] border border-border-strong bg-bg-panel px-3 py-1.5 text-xs text-text-secondary hover:text-text"
-              @click="importModalOpen = false"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              :disabled="!importRawText.trim() || saving"
-              class="rounded-[6px] bg-primary px-3.5 py-1.5 text-xs font-semibold text-text-on-color hover:bg-primary-light disabled:opacity-45"
-              @click="submitImport"
-            >
-              开始导入
-            </button>
-          </footer>
-        </div>
+          <X class="h-4 w-4" />
+        </button>
+      </header>
+      <div class="space-y-3 p-4">
+        <textarea
+          v-model="importRawText"
+          rows="8"
+          placeholder="name@example.com	yx	100&#10;addr,1=上海市浦东新区..."
+          class="w-full rounded-[6px] border border-border-strong bg-bg-sunken p-3 font-mono text-xs text-text placeholder:text-text-muted focus:border-primary"
+        />
+        <label class="flex items-center gap-2 text-xs text-text-secondary">
+          <input v-model="importMerge" type="checkbox" class="accent-primary" />
+          合并到现有短语（取消勾选将覆盖现有短语）
+        </label>
       </div>
-    </Teleport>
+      <footer class="flex items-center justify-end gap-2 border-t border-border bg-bg-sunken px-4 py-2.5">
+        <button
+          type="button"
+          class="rounded-[6px] border border-border-strong bg-bg-panel px-3 py-1.5 text-xs text-text-secondary hover:text-text"
+          @click="importModalOpen = false"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          :disabled="!importRawText.trim() || saving"
+          class="rounded-[6px] bg-primary px-3.5 py-1.5 text-xs font-semibold text-text-on-color hover:bg-primary-light disabled:opacity-45"
+          @click="submitImport"
+        >
+          开始导入
+        </button>
+      </footer>
+    </ModalDialog>
   </div>
 </template>

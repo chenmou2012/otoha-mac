@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** CLI Proxy API 控制面风格系统诊断页：顶部状态摘要卡 + 异常排查卡片 + 折叠健康明细。 */
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import {
   Activity,
   AlertTriangle,
@@ -15,6 +15,7 @@ import {
 import DisclosureSection from "../components/ui/DisclosureSection.vue";
 import PageHeader from "../components/ui/PageHeader.vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
+import { useClipboardCopy } from "../composables/useClipboardCopy";
 import type { DiagnosticsReport } from "../types/runtime";
 
 const props = defineProps<{
@@ -30,7 +31,11 @@ const emit = defineEmits<{
   (e: "notify", message: string): void;
 }>();
 
-const copiedId = ref<string | null>(null);
+const { copiedKey: copiedId, copy: copyClipboard } = useClipboardCopy({
+  durationMs: 1600,
+  onSuccess: (msg) => emit("notify", msg ?? "已复制排查命令"),
+  onError: (msg) => emit("notify", msg),
+});
 
 const issueChecks = computed(() =>
   (props.report?.checks ?? []).filter((c) => c.status !== "ok"),
@@ -49,16 +54,7 @@ const summary = computed(() => {
 });
 
 async function copyHint(id: string, text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    copiedId.value = id;
-    emit("notify", "已复制排查命令");
-    setTimeout(() => {
-      if (copiedId.value === id) copiedId.value = null;
-    }, 1600);
-  } catch {
-    emit("notify", "剪贴板写入失败");
-  }
+  await copyClipboard(text, id, { successMessage: "已复制排查命令" });
 }
 </script>
 

@@ -15,11 +15,10 @@ interface UpdaterStoreDeps {
   saving: Ref<boolean>;
   status: Ref<StatusPayload | null>;
   refreshCore: () => Promise<void>;
-  refreshModels: () => Promise<void>;
 }
 
 export function useUpdaterStore(deps: UpdaterStoreDeps) {
-  const { notify, saving, status, refreshCore, refreshModels } = deps;
+  const { notify, saving, status, refreshCore } = deps;
 
   const updaterState = ref<UpdaterStateSnapshot | null>(null);
   const updateProgress = ref<UpdateProgressEvent | null>(null);
@@ -129,7 +128,6 @@ export function useUpdaterStore(deps: UpdaterStoreDeps) {
     saving.value = true;
     try {
       updaterState.value = await api.downloadAndInstallModel(modelId, true);
-      await refreshModels();
       await refreshCore();
       notify(`模型 ${modelId} 已下载验签并热激活`);
     } catch (e) {
@@ -150,7 +148,6 @@ export function useUpdaterStore(deps: UpdaterStoreDeps) {
       telemetryPreview.value = await api.previewTelemetryPayload();
       checkingUpdates.value = true;
       updaterState.value = await api.checkUpdatesNow();
-      await refreshModels();
       await refreshCore();
       if (status.value?.model_ready) {
         notify("官方推荐模型已下载验签并热激活");
@@ -172,7 +169,6 @@ export function useUpdaterStore(deps: UpdaterStoreDeps) {
     saving.value = true;
     try {
       updaterState.value = await api.rollbackPreviousModel();
-      await refreshModels();
       await refreshCore();
       notify("已回滚至上一版本模型并锁定");
     } catch (e) {

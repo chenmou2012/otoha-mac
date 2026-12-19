@@ -4,11 +4,21 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace otoha {
 
 /// 检查环境变量开关是否显式置为 `"1"`。
 bool env_flag_enabled(const char* name);
+
+#ifndef _WIN32
+/// 按统一优先级定位 Unix Otoha 同组可执行文件：
+/// `env_override` → `$OTOHA_HOME/current/bin` → `~/.otoha/current/bin` → `~/.local/bin` → `/usr/bin` → `/usr/local/bin` → `PATH`（返回裸名供 `execvp`）。
+std::string locate_otoha_bin(const std::string& name, const char* env_override = nullptr);
+
+/// 线程安全的二次 `fork` + `setsid` + `close_range` 后台脱离拉起原语（所有非 async-signal-safe 操作均在 `fork` 前完成）。
+bool spawn_detached_unix(const std::string& bin, const std::vector<std::string>& args);
+#endif
 
 /// 单次轻量探测本地推理守护进程端点是否已就绪（不保留长连接）。
 bool probe_runtime_endpoint(const std::string& endpoint);

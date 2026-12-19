@@ -2,6 +2,7 @@
 /** 单个 OMP v2.0 模型专属的 SAE 特征补丁渐进披露折叠条：默认单行静默展示，展开后管理启停与导入。 */
 import { computed, ref } from "vue";
 import { ChevronDown, FolderInput, Lock, Sparkles, Trash2, X } from "lucide-vue-next";
+import { formatBytes } from "../../utils/format";
 import type { InstalledSaePatch, ModelInfo } from "../../types/runtime";
 
 const props = defineProps<{
@@ -32,13 +33,6 @@ const shaPrefix = computed(() =>
 );
 
 const activePatch = computed(() => props.patches.find((p) => p.active) ?? null);
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${bytes} B`;
-}
 
 function submitImport() {
   const path = importPath.value.trim();

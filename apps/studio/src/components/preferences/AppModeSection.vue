@@ -3,6 +3,7 @@
 import { computed, ref } from "vue";
 import { RotateCcw } from "lucide-vue-next";
 import ToggleSwitch from "../ui/ToggleSwitch.vue";
+import { isMacPlatform, isWindowsPlatform } from "../../utils/platform";
 import type { AppModeEntry, RuntimeConfig, RuntimeConfigPatch } from "../../types/runtime";
 
 const props = defineProps<{
@@ -21,11 +22,6 @@ const emit = defineEmits<{
 }>();
 
 const newAppModeTarget = ref("");
-
-const isWindowsPlatform =
-  typeof navigator !== "undefined" && /win/i.test(navigator.platform || navigator.userAgent);
-const isMacPlatform =
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
 const appModePlaceholder = isWindowsPlatform
   ? "手动指定应用标识，如 WindowsTerminal.exe、Code.exe、wt.exe"

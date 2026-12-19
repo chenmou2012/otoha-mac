@@ -100,10 +100,6 @@ class MockRuntimeServer {
     brace_punct_mode_.store(mode);
     config_version_.fetch_add(1);
   }
-  void setVerticalNav(bool vertical) {
-    vertical_nav_.store(vertical);
-    config_version_.fetch_add(1);
-  }
   void setStatsExcludeEmptyProgram(bool enabled) {
     stats_exclude_testapp_.store(enabled);
     config_version_.fetch_add(1);

@@ -170,14 +170,13 @@ void apply_config_json(LiveConfig& cfg, uint64_t* config_version, const nlohmann
   }
   cfg.comma_period_paging = get_bool_or(c, "comma_period_paging", cfg.comma_period_paging);
   cfg.select_char_brackets = get_bool_or(c, "select_char_brackets", cfg.select_char_brackets);
-  if (c.contains("candidate_nav_mode") && c["candidate_nav_mode"].is_string()) {
-    cfg.candidate_nav_mode = c["candidate_nav_mode"].get<std::string>();
-  }
+  // 与 Rust 端 RuntimeConfig::sanitize 保持一致：固定横排候选栏并关闭宿主行内预编辑
+  cfg.candidate_nav_mode = "horizontal";
   if (c.contains("candidate_page_size") && c["candidate_page_size"].is_number_integer()) {
     const int64_t v = c["candidate_page_size"].get<int64_t>();
     cfg.candidate_page_size = static_cast<int>(std::clamp<int64_t>(v, 3, 9));
   }
-  cfg.inline_preedit = get_bool_or(c, "inline_preedit", cfg.inline_preedit);
+  cfg.inline_preedit = false;
   cfg.candidate_underline = get_bool_or(c, "candidate_underline", cfg.candidate_underline);
   if (c.contains("tools_enabled") && c["tools_enabled"].is_object()) {
     const auto& t = c["tools_enabled"];

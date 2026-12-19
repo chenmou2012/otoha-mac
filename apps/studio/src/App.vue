@@ -14,6 +14,7 @@ import {
 } from "./composables/navigation";
 import { useRuntimeStore } from "./composables/useRuntimeStore";
 import { useUpdaterStore } from "./composables/useUpdaterStore";
+import { isMacPlatform } from "./utils/platform";
 import AppSidebar from "./components/layout/AppSidebar.vue";
 import AppStatusBanners from "./components/layout/AppStatusBanners.vue";
 import CommandPalette, { type PaletteCommand } from "./components/ui/CommandPalette.vue";
@@ -87,7 +88,6 @@ const updater = useUpdaterStore({
   saving,
   status: runtime.status,
   refreshCore: runtime.refreshCore,
-  refreshModels: runtime.refreshModels,
 });
 
 const STUDIO_FALLBACK_VERSION = "0.5.0-rc.2";
@@ -114,8 +114,6 @@ const showZeroModelOnboarding = computed(
     (!updater.updaterState.value || updater.updaterState.value.settings.consent_decided),
 );
 
-const isMacPlatform =
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 const modKeyLabel = isMacPlatform ? "⌘" : "Ctrl+";
 
 const privacyMode = computed(() =>

@@ -204,30 +204,37 @@ pub struct SignedCatalogEnvelope {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct MirrorUrl {
     pub name: String,
     pub url: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub priority: Option<u32>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub region: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct BinaryAsset {
     pub filename: String,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub size_bytes: u64,
     pub sha256: String,
     pub mirrors: Vec<MirrorUrl>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct AppReleaseEntry {
     pub version: String,
     pub channel: String,
     pub preferred: bool,
     pub published_at: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub min_upgrade_from: Option<String>,
     #[serde(default)]
     pub yanked: bool,
@@ -235,28 +242,37 @@ pub struct AppReleaseEntry {
     pub security_fix: bool,
     pub notes_md: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub release_page_url: Option<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub linux_hint: Option<String>,
     #[serde(default)]
     pub assets: HashMap<String, BinaryAsset>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct ModelMetrics {
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub ob_challenge_p1: Option<f64>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub ob_natural_p1: Option<f64>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub pd_p1: Option<f64>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub tp_p1: Option<f64>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub p50_ms: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct ModelReleaseEntry {
     pub model_id: String,
     pub display_name: String,
@@ -268,12 +284,14 @@ pub struct ModelReleaseEntry {
     pub published_at: String,
     pub min_runtime_version: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub max_runtime_version: Option<String>,
     #[serde(default)]
     pub required_capabilities: Vec<String>,
     #[serde(default)]
     pub deprecated: bool,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub superseded_by: Option<String>,
     pub license: String,
     #[serde(default)]
@@ -281,8 +299,10 @@ pub struct ModelReleaseEntry {
     #[serde(default)]
     pub notes_md: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub metrics: Option<ModelMetrics>,
     pub filename: String,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub size_bytes: u64,
     pub sha256: String,
     pub mirrors: Vec<MirrorUrl>,
@@ -290,6 +310,7 @@ pub struct ModelReleaseEntry {
 
 /// 官方扩展词库包（OLP v1.0，`.olp`）目录条目。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct LexiconReleaseEntry {
     pub lexicon_id: String,
     pub display_name: String,
@@ -298,18 +319,22 @@ pub struct LexiconReleaseEntry {
     pub published_at: String,
     pub min_runtime_version: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub max_runtime_version: Option<String>,
     #[serde(default)]
     pub required_capabilities: Vec<String>,
     #[serde(default)]
     pub domain_tags: Vec<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional, type = "number | null"))]
     pub entry_count: Option<u64>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub recommended_load_mode: Option<String>,
     #[serde(default)]
     pub deprecated: bool,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub superseded_by: Option<String>,
     pub license: String,
     #[serde(default)]
@@ -317,6 +342,7 @@ pub struct LexiconReleaseEntry {
     #[serde(default)]
     pub notes_md: String,
     pub filename: String,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub size_bytes: u64,
     pub sha256: String,
     pub mirrors: Vec<MirrorUrl>,
@@ -324,6 +350,7 @@ pub struct LexiconReleaseEntry {
 
 /// 官方可编程规则包（ORP v1.0，`.orp`）目录条目。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct RuleReleaseEntry {
     pub rule_id: String,
     pub display_name: String,
@@ -331,6 +358,7 @@ pub struct RuleReleaseEntry {
     pub published_at: String,
     pub min_runtime_version: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub max_runtime_version: Option<String>,
     #[serde(default = "default_rhai_api_version")]
     pub rhai_api_version: u32,
@@ -343,6 +371,7 @@ pub struct RuleReleaseEntry {
     #[serde(default)]
     pub deprecated: bool,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub superseded_by: Option<String>,
     pub license: String,
     #[serde(default)]
@@ -350,46 +379,57 @@ pub struct RuleReleaseEntry {
     #[serde(default)]
     pub notes_md: String,
     pub filename: String,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub size_bytes: u64,
     pub sha256: String,
     pub mirrors: Vec<MirrorUrl>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct LexiconsCatalog {
     #[serde(default)]
     pub releases: Vec<LexiconReleaseEntry>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct RulesCatalog {
     #[serde(default)]
     pub releases: Vec<RuleReleaseEntry>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct AnnouncementEntry {
     pub id: String,
     pub level: String,
     pub title: String,
     pub body: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub action_label: Option<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub action_url: Option<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub target_os: Option<Vec<String>>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub min_app_version: Option<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub max_app_version: Option<String>,
     pub starts_at: String,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub expires_at: Option<String>,
     pub dismissible: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct AppsCatalog {
     pub preferred_version: String,
     #[serde(default)]
@@ -398,6 +438,7 @@ pub struct AppsCatalog {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct ModelsCatalog {
     pub preferred_model_id: String,
     #[serde(default)]
@@ -407,11 +448,14 @@ pub struct ModelsCatalog {
 
 /// 更新目录随附的可选扩展标志（向后兼容旧版签名目录反序列化）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct CatalogFeatureFlags {}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct CatalogPayload {
     pub schema_version: u32,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub catalog_seq: u64,
     pub published_at: String,
     pub apps: AppsCatalog,
@@ -427,6 +471,7 @@ pub struct CatalogPayload {
 
 /// 严格 6 字段白名单的匿名活跃度上报载荷（仅在用户同意开启遥测后发送）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct HeartbeatPayload {
     pub client_id: String,
     pub os: String,
@@ -438,23 +483,28 @@ pub struct HeartbeatPayload {
 
 /// 已在本地验证就绪的程序更新包暂存信息。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct StagedAppUpdate {
     pub version: String,
     pub filename: String,
     pub path: String,
     pub sha256: String,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub size_bytes: u64,
     pub staged_at: String,
 }
 
 /// 推送给前端与 CLI 的下载/导入进度事件。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct UpdateProgressEvent {
     pub kind: String,
     pub target_id: String,
     pub stage: String,
     pub mirror_name: String,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub downloaded_bytes: u64,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub total_bytes: u64,
     pub percent: f64,
     pub message: String,
@@ -462,6 +512,7 @@ pub struct UpdateProgressEvent {
 
 /// 面向前端页面的完整更新配置视图。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct UpdaterSettingsView {
     pub consent_decided: bool,
     pub update_check_enabled: bool,
@@ -481,42 +532,55 @@ pub struct UpdaterSettingsView {
 
 /// 面向前端的首次联网授权提交载荷。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct ConsentSubmission {
     pub update_check_enabled: bool,
     pub telemetry_enabled: bool,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub auto_update_model: Option<bool>,
 }
 
 /// 更新设置局部补丁。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct UpdaterSettingsPatch {
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub update_check_enabled: Option<bool>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub telemetry_enabled: Option<bool>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub auto_update_model: Option<bool>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub auto_update_packs: Option<bool>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub model_update_scope: Option<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub auto_download_app_update: Option<bool>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub channel: Option<String>,
     #[serde(default)]
+    #[cfg_attr(feature = "ts-export", ts(optional))]
     pub custom_endpoint: Option<String>,
 }
 
 /// 提供给前端的综合更新、多版本目录与公告状态快照。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct UpdaterStateSnapshot {
     pub app_version: String,
     pub os: String,
     pub arch: String,
     pub can_auto_update_app: bool,
     pub background_poller_active: bool,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub poll_interval_secs: u64,
     pub endpoint_configured: bool,
     pub effective_endpoint: String,
@@ -526,6 +590,7 @@ pub struct UpdaterStateSnapshot {
     pub last_error: Option<String>,
     pub verified_sig_format: Option<String>,
     pub verified_key_id: Option<String>,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub verified_catalog_seq: u64,
     pub settings: UpdaterSettingsView,
     pub app_update_available: bool,
@@ -538,6 +603,7 @@ pub struct UpdaterStateSnapshot {
 
 /// 平台服务托管与守护进程内置后台轮询状态摘要。
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 pub struct ServiceStatus {
     pub platform: String,
     pub manager: String,
@@ -545,6 +611,7 @@ pub struct ServiceStatus {
     pub runtime_service_installed: bool,
     pub runtime_service_enabled: bool,
     pub background_updater_active: bool,
+    #[cfg_attr(feature = "ts-export", ts(type = "number"))]
     pub update_poll_interval_secs: u64,
     pub runtime_bin: String,
     pub ctl_bin: String,

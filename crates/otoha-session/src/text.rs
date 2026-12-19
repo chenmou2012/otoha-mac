@@ -243,12 +243,7 @@ pub fn is_readonly_notice_type(typ: &str) -> bool {
 }
 
 pub fn normalize_cycle_key(raw: &str) -> &'static str {
-    let cleaned: String = raw
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .map(|b| (b.to_ascii_lowercase()) as char)
-        .collect();
-    match cleaned.as_str() {
+    match raw.trim().to_ascii_lowercase().as_str() {
         "grave" => "grave",
         "off" => "off",
         _ => "tab",
@@ -262,9 +257,9 @@ pub fn scheme_display_name(scheme_id: &str) -> Option<&'static str> {
         "zrm" => Some("自然码双拼"),
         "mspy" => Some("微软双拼"),
         "sogou" => Some("搜狗双拼"),
-        "abc" => Some("智能 ABC"),
+        "abc" => Some("智能 ABC 双拼"),
         "ziguang" => Some("紫光双拼"),
-        "jiajia" => Some("拼音加加"),
+        "jiajia" => Some("拼音加加双拼"),
         "custom" => Some("自定义双拼"),
         _ => None,
     }

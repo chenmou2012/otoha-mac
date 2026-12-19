@@ -179,52 +179,9 @@ OtohaEngine::OtohaEngine(fcitx::Instance* instance)
   instance_->userInterfaceManager().registerAction("otoha-punct-mode", punct_action_.get());
   connections_.emplace_back(
       studio_action_.connect<fcitx::SimpleAction::Activated>([](fcitx::InputContext*) {
-        const char* home = std::getenv("HOME");
-        const std::string home_str = home ? home : "";
-        const char* otoha_home = std::getenv("OTOHA_HOME");
-        const std::string otoha_home_str = otoha_home ? otoha_home : "";
-        std::string bin;
-        for (const std::string& cand :
-             {otoha_home_str.empty() ? std::string()
-                                     : (otoha_home_str + "/current/bin/otoha-studio"),
-              home_str.empty() ? std::string() : (home_str + "/.otoha/current/bin/otoha-studio"),
-              home_str.empty() ? std::string() : (home_str + "/.local/bin/otoha-studio"),
-              std::string("/usr/bin/otoha-studio"),
-              std::string("/usr/local/bin/otoha-studio")}) {
-          std::error_code ec;
-          if (!cand.empty() && std::filesystem::is_regular_file(cand, ec) &&
-              ::access(cand.c_str(), X_OK) == 0) {
-            bin = cand;
-            break;
-          }
-        }
+        const std::string bin = otoha::locate_otoha_bin("otoha-studio");
         if (bin.empty()) return;
-        pid_t pid = ::fork();
-        if (pid == 0) {
-          // 二次 fork 让控制面板进程脱离宿主父子关系，重定向标准流并关闭继承的文件描述符。
-          pid_t grand = ::fork();
-          if (grand == 0) {
-            ::setsid();
-            int devnull = ::open("/dev/null", O_RDWR);
-            if (devnull >= 0) {
-              (void)::dup2(devnull, STDIN_FILENO);
-              (void)::dup2(devnull, STDOUT_FILENO);
-              (void)::dup2(devnull, STDERR_FILENO);
-              if (devnull > STDERR_FILENO) ::close(devnull);
-            }
-            long max_fd = ::sysconf(_SC_OPEN_MAX);
-            if (max_fd < 0 || max_fd > 4096) max_fd = 4096;
-            for (int fd = 3; fd < static_cast<int>(max_fd); ++fd) {
-              ::close(fd);
-            }
-            ::execl(bin.c_str(), bin.c_str(), static_cast<char*>(nullptr));
-            ::_exit(127);
-          }
-          ::_exit(0);
-        } else if (pid > 0) {
-          while (::waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {
-          }
-        }
+        (void)otoha::spawn_detached_unix(bin, {});
       }));
 
   // 监听密码框/敏感属性切换与失焦事件，确保不留敏感缓存。
@@ -1092,8 +1049,7 @@ void OtohaEngine::composeAndRender(fcitx::InputContext* ic, OtohaState* st,
 
   std::string payload = msg.dump();
   std::string reply_line;
-  const int timeout_ms =
-      otoha::IpcClient::sync_timeout_ms_for_syllables(std::max<size_t>(2, tail.size() / 2));
+  const int timeout_ms = otoha::IpcClient::default_sync_timeout_ms();
   const otoha::IpcStatus st_ipc = ipc_.roundtrip_ex(payload, &reply_line, timeout_ms);
   otoha::zeroize_string(payload);
   if (st_ipc == otoha::IpcStatus::TimedOut) {

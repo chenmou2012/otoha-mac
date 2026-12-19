@@ -46,14 +46,4 @@ export interface StudioUiPrefs {
   fcitx5_fluent_ui_reduced_motion?: boolean;
 }
 
-export interface ServiceStatusSnapshot {
-  platform: string;
-  manager: string;
-  runtime_online: boolean;
-  runtime_service_installed: boolean;
-  runtime_service_enabled: boolean;
-  background_updater_active: boolean;
-  update_poll_interval_secs: number;
-  runtime_bin: string;
-  ctl_bin: string;
-}
+export type { ServiceStatus as ServiceStatusSnapshot } from "./generated";

@@ -77,7 +77,7 @@ float queryXftScaleFactor(xcb_connection_t* conn, xcb_screen_t* screen) {
         char* end = nullptr;
         const float dpi = std::strtof(num_str.c_str(), &end);
         if (end != num_str.c_str() && dpi >= 72.0f && dpi <= 384.0f) {
-          scale = std::clamp(dpi / 96.0f, 1.0f, 3.0f);
+          scale = std::clamp(dpi / 96.0f, 0.75f, 4.0f);
         }
         break;
       }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 高危开发者选项：本地 OpenPGP 加密输入诊断语料采集分区与配套弹窗。 */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   AlertTriangle,
   Check,
@@ -19,8 +19,12 @@ import {
   X,
 } from "lucide-vue-next";
 import DisclosureSection from "../ui/DisclosureSection.vue";
+import ModalDialog from "../ui/ModalDialog.vue";
 import ToggleSwitch from "../ui/ToggleSwitch.vue";
 import TraceCaptureConsentModal from "../ui/TraceCaptureConsentModal.vue";
+import { useClipboardCopy } from "../../composables/useClipboardCopy";
+import { formatBytes } from "../../utils/format";
+import { isMacPlatform, isWindowsPlatform } from "../../utils/platform";
 import {
   TRACE_CONSENT_MANIFEST_VERSION,
   type RuntimeConfig,
@@ -53,13 +57,14 @@ const traceConsentModalOpen = ref(false);
 const traceDisableModalOpen = ref(false);
 const traceClearModalOpen = ref(false);
 const decryptGuideOpen = ref(false);
-const copiedDecryptCmd = ref(false);
-let copiedDecryptTimer: ReturnType<typeof setTimeout> | null = null;
-
-const isWindowsPlatform =
-  typeof navigator !== "undefined" && /win/i.test(navigator.platform || navigator.userAgent);
-const isMacPlatform =
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
+const { isCopied: isDecryptCopied, copy: copyClipboard } = useClipboardCopy({
+  durationMs: 1800,
+  onSuccess: (msg) => {
+    if (msg) emit("notify", msg);
+  },
+  onError: (msg) => emit("notify", msg),
+});
+const copiedDecryptCmd = computed(() => isDecryptCopied("decrypt"));
 
 watch(
   () => props.config.trace_capture?.max_disk_mib,
@@ -68,19 +73,6 @@ watch(
   },
   { immediate: true },
 );
-
-function handleEscape(e: KeyboardEvent) {
-  if (e.key === "Escape") {
-    if (traceDisableModalOpen.value) traceDisableModalOpen.value = false;
-    if (traceClearModalOpen.value) traceClearModalOpen.value = false;
-  }
-}
-
-onMounted(() => window.addEventListener("keydown", handleEscape));
-onBeforeUnmount(() => {
-  window.removeEventListener("keydown", handleEscape);
-  if (copiedDecryptTimer) clearTimeout(copiedDecryptTimer);
-});
 
 const traceCfg = computed(() => props.config.trace_capture ?? null);
 const traceEnabled = computed(() => Boolean(traceCfg.value?.enabled));
@@ -107,11 +99,7 @@ const traceFingerprintFormatted = computed(() => {
 const traceDiskSummary = computed(() => {
   const files = props.traceStatus?.disk_files ?? 0;
   const bytes = props.traceStatus?.disk_bytes ?? 0;
-  const sizeText =
-    bytes >= 1024 * 1024
-      ? `${(bytes / (1024 * 1024)).toFixed(2)} MiB`
-      : `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${files} 个密文文件 · ${sizeText}`;
+  return `${files} 个密文文件 · ${formatBytes(bytes)}`;
 });
 
 const traceStatusBadge = computed(() => {
@@ -245,17 +233,10 @@ function commitTraceMaxDiskMib() {
 }
 
 async function copyDecryptSnippet() {
-  try {
-    await navigator.clipboard.writeText(traceDecryptSnippet.value);
-    copiedDecryptCmd.value = true;
-    if (copiedDecryptTimer) clearTimeout(copiedDecryptTimer);
-    copiedDecryptTimer = setTimeout(() => {
-      copiedDecryptCmd.value = false;
-    }, 1800);
-    emit("notify", "已复制本地 GPG 批量解密命令");
-  } catch {
-    emit("notify", "复制失败，请手动选中复制");
-  }
+  await copyClipboard(traceDecryptSnippet.value, "decrypt", {
+    successMessage: "已复制本地 GPG 批量解密命令",
+    errorMessage: "复制失败，请手动选中复制",
+  });
 }
 </script>
 
@@ -520,120 +501,108 @@ async function copyDecryptSnippet() {
       </div>
     </div>
 
-    <Teleport to="body">
-      <div
-        v-if="traceDisableModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-        @click.self="traceDisableModalOpen = false"
-      >
-        <div
-          role="dialog"
-          aria-modal="true"
-          class="flex w-full max-w-[460px] flex-col overflow-hidden rounded-[8px] border border-border-strong bg-bg-panel"
-          style="box-shadow: var(--shadow-modal)"
+    <ModalDialog
+      :open="traceDisableModalOpen"
+      max-width-class="max-w-[460px]"
+      backdrop-class="bg-black/60"
+      panel-class="rounded-[8px] border border-border-strong bg-bg-panel"
+      @close="traceDisableModalOpen = false"
+    >
+      <header class="flex items-center justify-between border-b border-border bg-bg-sunken px-4 py-3">
+        <h3 class="text-sm font-semibold text-text">关闭加密输入诊断语料采集</h3>
+        <button
+          type="button"
+          class="otoha-btn-ghost p-1 text-text-muted"
+          @click="traceDisableModalOpen = false"
         >
-          <header class="flex items-center justify-between border-b border-border bg-bg-sunken px-4 py-3">
-            <h3 class="text-sm font-semibold text-text">关闭加密输入诊断语料采集</h3>
-            <button
-              type="button"
-              class="otoha-btn-ghost p-1 text-text-muted"
-              @click="traceDisableModalOpen = false"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </header>
-          <div class="space-y-2.5 p-4 text-xs leading-relaxed text-text-secondary">
-            <p>
-              当前内存中尚有
-              <strong class="mono-num font-semibold text-text">{{ traceStatus?.buffered_records ?? 0 }}</strong>
-              条未落盘的诊断记录（约 {{ ((traceStatus?.buffered_bytes ?? 0) / 1024).toFixed(1) }} KiB）。请选择关闭前如何处理这部分缓冲：
-            </p>
-            <p class="text-text-muted">
-              已写入磁盘的历史 <code class="font-mono">.jsonl.pgp</code> 密文不会被自动删除；如需清理，请使用「一键彻底删除全部密文」。
-            </p>
-          </div>
-          <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-bg-sunken px-4 py-2.5">
-            <button
-              type="button"
-              class="rounded-[6px] border border-border-strong bg-bg-panel px-3 py-1.5 text-xs text-text-secondary hover:text-text"
-              @click="traceDisableModalOpen = false"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              :disabled="saving"
-              class="rounded-[6px] border border-error/45 bg-error-bg px-3 py-1.5 text-xs font-semibold text-error hover:bg-error/15 disabled:opacity-45"
-              @click="handleConfirmDisableTrace(true)"
-            >
-              丢弃未落盘缓冲并停止
-            </button>
-            <button
-              type="button"
-              :disabled="saving"
-              class="rounded-[6px] bg-primary px-3 py-1.5 text-xs font-semibold text-text-on-color hover:bg-primary-light disabled:opacity-45"
-              @click="handleConfirmDisableTrace(false)"
-            >
-              加密落盘后停止
-            </button>
-          </footer>
-        </div>
+          <X class="h-4 w-4" />
+        </button>
+      </header>
+      <div class="space-y-2.5 p-4 text-xs leading-relaxed text-text-secondary">
+        <p>
+          当前内存中尚有
+          <strong class="mono-num font-semibold text-text">{{ traceStatus?.buffered_records ?? 0 }}</strong>
+          条未落盘的诊断记录（约 {{ ((traceStatus?.buffered_bytes ?? 0) / 1024).toFixed(1) }} KiB）。请选择关闭前如何处理这部分缓冲：
+        </p>
+        <p class="text-text-muted">
+          已写入磁盘的历史 <code class="font-mono">.jsonl.pgp</code> 密文不会被自动删除；如需清理，请使用「一键彻底删除全部密文」。
+        </p>
       </div>
+      <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-bg-sunken px-4 py-2.5">
+        <button
+          type="button"
+          class="rounded-[6px] border border-border-strong bg-bg-panel px-3 py-1.5 text-xs text-text-secondary hover:text-text"
+          @click="traceDisableModalOpen = false"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          :disabled="saving"
+          class="rounded-[6px] border border-error/45 bg-error-bg px-3 py-1.5 text-xs font-semibold text-error hover:bg-error/15 disabled:opacity-45"
+          @click="handleConfirmDisableTrace(true)"
+        >
+          丢弃未落盘缓冲并停止
+        </button>
+        <button
+          type="button"
+          :disabled="saving"
+          class="rounded-[6px] bg-primary px-3 py-1.5 text-xs font-semibold text-text-on-color hover:bg-primary-light disabled:opacity-45"
+          @click="handleConfirmDisableTrace(false)"
+        >
+          加密落盘后停止
+        </button>
+      </footer>
+    </ModalDialog>
 
-      <div
-        v-if="traceClearModalOpen"
-        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-        @click.self="traceClearModalOpen = false"
-      >
-        <div
-          role="dialog"
-          aria-modal="true"
-          class="flex w-full max-w-[460px] flex-col overflow-hidden rounded-[8px] border border-error/50 bg-bg-panel"
-          style="box-shadow: var(--shadow-modal)"
+    <ModalDialog
+      :open="traceClearModalOpen"
+      max-width-class="max-w-[460px]"
+      backdrop-class="bg-black/60"
+      panel-class="rounded-[8px] border border-error/50 bg-bg-panel"
+      @close="traceClearModalOpen = false"
+    >
+      <header class="flex items-center justify-between border-b border-border bg-bg-sunken px-4 py-3">
+        <div class="flex items-center gap-2">
+          <AlertTriangle class="h-4 w-4 text-error" />
+          <h3 class="text-sm font-semibold text-text">确认一键彻底删除全部加密密文</h3>
+        </div>
+        <button
+          type="button"
+          class="otoha-btn-ghost p-1 text-text-muted"
+          @click="traceClearModalOpen = false"
         >
-          <header class="flex items-center justify-between border-b border-border bg-bg-sunken px-4 py-3">
-            <div class="flex items-center gap-2">
-              <AlertTriangle class="h-4 w-4 text-error" />
-              <h3 class="text-sm font-semibold text-text">确认一键彻底删除全部加密密文</h3>
-            </div>
-            <button
-              type="button"
-              class="otoha-btn-ghost p-1 text-text-muted"
-              @click="traceClearModalOpen = false"
-            >
-              <X class="h-4 w-4" />
-            </button>
-          </header>
-          <div class="space-y-2.5 p-4 text-xs leading-relaxed text-text-secondary">
-            <p>
-              此操作将立即清零内存中待落盘缓冲（<strong class="mono-num text-text">{{ traceStatus?.buffered_records ?? 0 }}</strong> 条），并不可恢复地物理删除密文目录内全部
-              <strong class="mono-num text-text">{{ traceDiskSummary }}</strong>。
-            </p>
-            <div class="rounded-[6px] border border-border bg-bg-sunken/70 px-3 py-2 text-[11px] text-text-muted">
-              目录：<code class="break-all font-mono">{{ traceStatus?.storage_dir || "本地私有数据目录/traces" }}</code>
-            </div>
-          </div>
-          <footer class="flex items-center justify-end gap-2 border-t border-border bg-bg-sunken px-4 py-2.5">
-            <button
-              type="button"
-              class="rounded-[6px] border border-border-strong bg-bg-panel px-3 py-1.5 text-xs text-text-secondary hover:text-text"
-              @click="traceClearModalOpen = false"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              :disabled="saving"
-              class="inline-flex items-center gap-1.5 rounded-[6px] bg-error px-3.5 py-1.5 text-xs font-semibold text-text-on-color hover:opacity-90 disabled:opacity-45"
-              @click="handleConfirmClearTrace"
-            >
-              <Trash2 class="h-3.5 w-3.5" />
-              确认彻底删除
-            </button>
-          </footer>
+          <X class="h-4 w-4" />
+        </button>
+      </header>
+      <div class="space-y-2.5 p-4 text-xs leading-relaxed text-text-secondary">
+        <p>
+          此操作将立即清零内存中待落盘缓冲（<strong class="mono-num text-text">{{ traceStatus?.buffered_records ?? 0 }}</strong> 条），并不可恢复地物理删除密文目录内全部
+          <strong class="mono-num text-text">{{ traceDiskSummary }}</strong>。
+        </p>
+        <div class="rounded-[6px] border border-border bg-bg-sunken/70 px-3 py-2 text-[11px] text-text-muted">
+          目录：<code class="break-all font-mono">{{ traceStatus?.storage_dir || "本地私有数据目录/traces" }}</code>
         </div>
       </div>
-    </Teleport>
+      <footer class="flex items-center justify-end gap-2 border-t border-border bg-bg-sunken px-4 py-2.5">
+        <button
+          type="button"
+          class="rounded-[6px] border border-border-strong bg-bg-panel px-3 py-1.5 text-xs text-text-secondary hover:text-text"
+          @click="traceClearModalOpen = false"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          :disabled="saving"
+          class="inline-flex items-center gap-1.5 rounded-[6px] bg-error px-3.5 py-1.5 text-xs font-semibold text-text-on-color hover:opacity-90 disabled:opacity-45"
+          @click="handleConfirmClearTrace"
+        >
+          <Trash2 class="h-3.5 w-3.5" />
+          确认彻底删除
+        </button>
+      </footer>
+    </ModalDialog>
 
     <TraceCaptureConsentModal
       :open="traceConsentModalOpen"

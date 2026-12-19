@@ -2,6 +2,7 @@
 /** 自定义双拼方案编辑器弹窗：支持从内置方案导入初值、编辑 zh/ch/sh 与全部韵母键位并执行覆盖校验。 */
 import { computed, reactive, ref, watch } from "vue";
 import { AlertTriangle, Check, X } from "lucide-vue-next";
+import { isWindowsPlatform } from "../../utils/platform";
 import type { DoublePinyinDef, SchemeMeta } from "../../types/runtime";
 
 const props = defineProps<{
@@ -16,8 +17,6 @@ const emit = defineEmits<{
   (e: "save", keymap: DoublePinyinDef): void;
 }>();
 
-const isWindowsPlatform =
-  typeof navigator !== "undefined" && /win/i.test(navigator.platform || navigator.userAgent);
 const customKeymapFilePath = isWindowsPlatform
   ? "%APPDATA%\\Otoha\\custom_double_pinyin.json"
   : "~/.config/otoha/custom_double_pinyin.json";

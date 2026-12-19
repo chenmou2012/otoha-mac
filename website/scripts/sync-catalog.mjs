@@ -184,7 +184,6 @@ async function main() {
       notes: appRelease.notes_md,
       release_page_url: appRelease.release_page_url,
       linux_install_cmd: linuxInstallCmd,
-      linux_aur_cmd: linuxInstallCmd,
       linux: linuxAsset
         ? {
             filename: linuxAsset.filename,

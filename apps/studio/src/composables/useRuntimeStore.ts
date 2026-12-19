@@ -151,19 +151,7 @@ export function useRuntimeStore(
   }
 
   async function refreshCore() {
-    bumpSnapshotEpoch();
-    const myEpoch = snapshotEpoch;
-    try {
-      const snap = await api.getStudioSnapshot();
-      if (myEpoch === snapshotEpoch) {
-        applySnapshot(snap);
-      }
-    } catch {
-      if (myEpoch === snapshotEpoch) {
-        online.value = false;
-        status.value = null;
-      }
-    }
+    await fetchUnifiedSnapshot(true);
   }
 
   let statsReqSeq = 0;
@@ -456,7 +444,6 @@ export function useRuntimeStore(
       if (res.ok) {
         if (res.patches) saePatches.value = res.patches;
         await refreshCore();
-        await refreshSaePatches();
         const label = res.patch?.patch_name || res.patch?.patch_id || "SAE 补丁";
         notify(
           autoActivate
@@ -480,7 +467,6 @@ export function useRuntimeStore(
       if (res.ok) {
         if (res.patches) saePatches.value = res.patches;
         await refreshCore();
-        await refreshSaePatches();
         notify(
           patchId
             ? `已为模型 ${modelId} 挂载 SAE 补丁：${patchId}`
@@ -503,7 +489,6 @@ export function useRuntimeStore(
       if (res.ok) {
         if (res.patches) saePatches.value = res.patches;
         await refreshCore();
-        await refreshSaePatches();
         notify(`已删除模型 ${modelId} 的外挂 SAE 补丁：${patchId}`);
       } else {
         notify(res.error || "删除 SAE 补丁失败");
@@ -532,43 +517,133 @@ export function useRuntimeStore(
     }
   }
 
-  async function handleImportLexiconPack(sourcePath: string, autoEnable = true) {
+  type ExtensionPackKind = "lexicon" | "rule";
+
+  const PACK_META: Record<
+    ExtensionPackKind,
+    { label: string; configKey: "enabled_lexicon_packs" | "enabled_rule_packs"; orderLabel: string }
+  > = {
+    lexicon: { label: "词库包", configKey: "enabled_lexicon_packs", orderLabel: "词库" },
+    rule: { label: "规则包", configKey: "enabled_rule_packs", orderLabel: "规则" },
+  };
+
+  async function importExtensionPack(
+    kind: ExtensionPackKind,
+    sourcePath: string,
+    autoEnable = true,
+  ) {
     const clean = sourcePath.trim();
     if (!clean) return;
+    const { label } = PACK_META[kind];
     saving.value = true;
     try {
-      const res = await api.importLexiconPack(clean, autoEnable);
+      const res =
+        kind === "lexicon"
+          ? await api.importLexiconPack(clean, autoEnable)
+          : await api.importRulePack(clean, autoEnable);
       if (res.ok) {
         await refreshCore();
-        await refreshExtensionPacks();
-        notify(`已导入词库包 ${res.lexicon_id ?? ""} v${res.version ?? ""}`);
+        const packId =
+          kind === "lexicon"
+            ? (res as { lexicon_id?: string }).lexicon_id
+            : (res as { rule_id?: string }).rule_id;
+        notify(`已导入${label} ${packId ?? ""} v${res.version ?? ""}`);
       } else {
-        notify(res.error || "导入词库包失败");
+        notify(res.error || `导入${label}失败`);
       }
     } catch (e) {
-      notify(`导入词库包失败：${String(e)}`);
+      notify(`导入${label}失败：${String(e)}`);
     } finally {
       saving.value = false;
     }
   }
 
-  async function handleDownloadLexiconPack(lexiconId: string, autoEnable = true) {
+  async function downloadExtensionPack(
+    kind: ExtensionPackKind,
+    packId: string,
+    autoEnable = true,
+  ) {
+    const { label } = PACK_META[kind];
     saving.value = true;
     try {
-      const res = await api.downloadLexiconPack(lexiconId, autoEnable);
+      const res =
+        kind === "lexicon"
+          ? await api.downloadLexiconPack(packId, autoEnable)
+          : await api.downloadRulePack(packId, autoEnable);
       if (res.ok) {
         await refreshCore();
-        await refreshExtensionPacks();
-        notify(`官方词库包 ${res.lexicon_id ?? lexiconId} v${res.version ?? ""} 已安装并生效`);
+        const resolvedId =
+          kind === "lexicon"
+            ? (res as { lexicon_id?: string }).lexicon_id
+            : (res as { rule_id?: string }).rule_id;
+        notify(`官方${label} ${resolvedId ?? packId} v${res.version ?? ""} 已安装并生效`);
       } else {
-        notify(res.error || "安装词库包失败");
+        notify(res.error || `安装${label}失败`);
       }
     } catch (e) {
-      notify(`下载安装词库包失败：${String(e)}`);
+      notify(`下载安装${label}失败：${String(e)}`);
     } finally {
       onClearProgress?.();
       saving.value = false;
     }
+  }
+
+  async function removeExtensionPack(kind: ExtensionPackKind, packId: string) {
+    const { label } = PACK_META[kind];
+    saving.value = true;
+    try {
+      const res =
+        kind === "lexicon"
+          ? await api.removeLexiconPack(packId)
+          : await api.removeRulePack(packId);
+      if (res.ok) {
+        await refreshCore();
+        notify(`已卸载${label} ${packId}`);
+      } else {
+        notify(res.error || `卸载${label}失败`);
+      }
+    } catch (e) {
+      notify(`卸载${label}失败：${String(e)}`);
+    } finally {
+      saving.value = false;
+    }
+  }
+
+  async function toggleExtensionPack(kind: ExtensionPackKind, packId: string, enabled: boolean) {
+    const { label, configKey } = PACK_META[kind];
+    const cur = [...(config.value?.[configKey] ?? [])];
+    const next = enabled
+      ? cur.includes(packId)
+        ? cur
+        : [...cur, packId]
+      : cur.filter((id) => id !== packId);
+    await patchConfig(
+      { [configKey]: next } as RuntimeConfigPatch,
+      enabled ? `已启用${label} ${packId}` : `已停用${label} ${packId}`,
+    );
+  }
+
+  async function moveExtensionPack(
+    kind: ExtensionPackKind,
+    packId: string,
+    direction: "up" | "down",
+  ) {
+    const { configKey, orderLabel } = PACK_META[kind];
+    const cur = [...(config.value?.[configKey] ?? [])];
+    const idx = cur.indexOf(packId);
+    if (idx < 0) return;
+    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= cur.length) return;
+    [cur[idx], cur[swapIdx]] = [cur[swapIdx], cur[idx]];
+    await patchConfig({ [configKey]: cur } as RuntimeConfigPatch, `${orderLabel}叠加优先级已更新`);
+  }
+
+  async function handleImportLexiconPack(sourcePath: string, autoEnable = true) {
+    await importExtensionPack("lexicon", sourcePath, autoEnable);
+  }
+
+  async function handleDownloadLexiconPack(lexiconId: string, autoEnable = true) {
+    await downloadExtensionPack("lexicon", lexiconId, autoEnable);
   }
 
   async function handleDownloadLexiconBundle(lexiconIds: string[]) {
@@ -592,7 +667,6 @@ export function useRuntimeStore(
       try {
         if (installed.length > 0) {
           await refreshCore();
-          await refreshExtensionPacks();
         }
       } finally {
         saving.value = false;
@@ -610,128 +684,35 @@ export function useRuntimeStore(
   }
 
   async function handleRemoveLexiconPack(lexiconId: string) {
-    saving.value = true;
-    try {
-      const res = await api.removeLexiconPack(lexiconId);
-      if (res.ok) {
-        await refreshCore();
-        await refreshExtensionPacks();
-        notify(`已卸载词库包 ${lexiconId}`);
-      } else {
-        notify(res.error || "卸载词库包失败");
-      }
-    } catch (e) {
-      notify(`卸载词库包失败：${String(e)}`);
-    } finally {
-      saving.value = false;
-    }
+    await removeExtensionPack("lexicon", lexiconId);
   }
 
   async function handleImportRulePack(sourcePath: string, autoEnable = true) {
-    const clean = sourcePath.trim();
-    if (!clean) return;
-    saving.value = true;
-    try {
-      const res = await api.importRulePack(clean, autoEnable);
-      if (res.ok) {
-        await refreshCore();
-        await refreshExtensionPacks();
-        notify(`已导入规则包 ${res.rule_id ?? ""} v${res.version ?? ""}`);
-      } else {
-        notify(res.error || "导入规则包失败");
-      }
-    } catch (e) {
-      notify(`导入规则包失败：${String(e)}`);
-    } finally {
-      saving.value = false;
-    }
+    await importExtensionPack("rule", sourcePath, autoEnable);
   }
 
   async function handleDownloadRulePack(ruleId: string, autoEnable = true) {
-    saving.value = true;
-    try {
-      const res = await api.downloadRulePack(ruleId, autoEnable);
-      if (res.ok) {
-        await refreshCore();
-        await refreshExtensionPacks();
-        notify(`官方规则包 ${res.rule_id ?? ruleId} v${res.version ?? ""} 已安装并生效`);
-      } else {
-        notify(res.error || "安装规则包失败");
-      }
-    } catch (e) {
-      notify(`下载安装规则包失败：${String(e)}`);
-    } finally {
-      onClearProgress?.();
-      saving.value = false;
-    }
+    await downloadExtensionPack("rule", ruleId, autoEnable);
   }
 
   async function handleRemoveRulePack(ruleId: string) {
-    saving.value = true;
-    try {
-      const res = await api.removeRulePack(ruleId);
-      if (res.ok) {
-        await refreshCore();
-        await refreshExtensionPacks();
-        notify(`已卸载规则包 ${ruleId}`);
-      } else {
-        notify(res.error || "卸载规则包失败");
-      }
-    } catch (e) {
-      notify(`卸载规则包失败：${String(e)}`);
-    } finally {
-      saving.value = false;
-    }
+    await removeExtensionPack("rule", ruleId);
   }
 
   async function handleToggleLexiconPack(lexiconId: string, enabled: boolean) {
-    const cur = [...(config.value?.enabled_lexicon_packs ?? [])];
-    const next = enabled
-      ? cur.includes(lexiconId)
-        ? cur
-        : [...cur, lexiconId]
-      : cur.filter((id) => id !== lexiconId);
-    await patchConfig(
-      { enabled_lexicon_packs: next },
-      enabled ? `已启用词库包 ${lexiconId}` : `已停用词库包 ${lexiconId}`,
-    );
-    await refreshExtensionPacks();
+    await toggleExtensionPack("lexicon", lexiconId, enabled);
   }
 
   async function handleMoveLexiconPack(lexiconId: string, direction: "up" | "down") {
-    const cur = [...(config.value?.enabled_lexicon_packs ?? [])];
-    const idx = cur.indexOf(lexiconId);
-    if (idx < 0) return;
-    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= cur.length) return;
-    [cur[idx], cur[swapIdx]] = [cur[swapIdx], cur[idx]];
-    await patchConfig({ enabled_lexicon_packs: cur }, "词库叠加优先级已更新");
-    await refreshExtensionPacks();
+    await moveExtensionPack("lexicon", lexiconId, direction);
   }
 
   async function handleToggleRulePack(ruleId: string, enabled: boolean) {
-    const cur = [...(config.value?.enabled_rule_packs ?? [])];
-    const next = enabled
-      ? cur.includes(ruleId)
-        ? cur
-        : [...cur, ruleId]
-      : cur.filter((id) => id !== ruleId);
-    await patchConfig(
-      { enabled_rule_packs: next },
-      enabled ? `已启用规则包 ${ruleId}` : `已停用规则包 ${ruleId}`,
-    );
-    await refreshExtensionPacks();
+    await toggleExtensionPack("rule", ruleId, enabled);
   }
 
   async function handleMoveRulePack(ruleId: string, direction: "up" | "down") {
-    const cur = [...(config.value?.enabled_rule_packs ?? [])];
-    const idx = cur.indexOf(ruleId);
-    if (idx < 0) return;
-    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= cur.length) return;
-    [cur[idx], cur[swapIdx]] = [cur[swapIdx], cur[idx]];
-    await patchConfig({ enabled_rule_packs: cur }, "规则叠加优先级已更新");
-    await refreshExtensionPacks();
+    await moveExtensionPack("rule", ruleId, direction);
   }
 
   async function handleSaveRulePackSettings(ruleId: string, values: Record<string, unknown>) {
@@ -747,7 +728,6 @@ export function useRuntimeStore(
       { rule_pack_settings: next as RuntimeConfigPatch["rule_pack_settings"] },
       `规则包 ${ruleId} 参数已保存并热重载`,
     );
-    await refreshExtensionPacks();
   }
 
   async function refreshDiagnostics() {
@@ -773,9 +753,7 @@ export function useRuntimeStore(
     if (!online.value) return;
     await Promise.all([
       refreshStats(),
-      refreshSchemes(),
       refreshPhrases(),
-      refreshModels(),
       refreshDiagnostics(),
     ]);
   }
@@ -816,7 +794,6 @@ export function useRuntimeStore(
       { input_scheme: schemeId },
       `已切换至 ${SCHEME_LABELS[schemeId] ?? schemeId}`,
     );
-    await refreshSchemes();
   }
 
   async function handleSaveCustomKeymap(keymap: DoublePinyinDef) {
@@ -826,7 +803,6 @@ export function useRuntimeStore(
       if (res.ok) {
         customKeymap.value = res.keymap ?? keymap;
         await patchConfig({ input_scheme: "custom" }, "自定义双拼方案已保存并启用");
-        await refreshSchemes();
       } else {
         notify(res.error || "自定义双拼保存失败");
       }
@@ -881,8 +857,6 @@ export function useRuntimeStore(
       const res = await api.switchModel(modelId);
       if (res.ok) {
         await refreshCore();
-        await refreshModels();
-        await refreshSaePatches();
         notify(`已切换模型：${modelId}`);
       } else {
         notify(res.error || "模型切换失败");
@@ -900,8 +874,6 @@ export function useRuntimeStore(
       const res = await api.importModel(sourcePath);
       if (res.ok) {
         await refreshCore();
-        await refreshModels();
-        await refreshSaePatches();
         notify(
           res.auto_activated
             ? `已导入并热激活模型包：${res.model_id ?? ""}`

@@ -5,6 +5,7 @@ import { Plus, SlidersHorizontal, X } from "lucide-vue-next";
 import DisclosureSection from "../ui/DisclosureSection.vue";
 import SegmentedControl from "../ui/SegmentedControl.vue";
 import ToggleSwitch from "../ui/ToggleSwitch.vue";
+import { isMacPlatform, isWindowsPlatform } from "../../utils/platform";
 import type { BracePunctMode, RuntimeConfig, RuntimeConfigPatch } from "../../types/runtime";
 
 const BRACE_PUNCT_OPTIONS: { value: BracePunctMode; label: string }[] = [
@@ -27,11 +28,6 @@ const newExcludedApp = ref("");
 const newStatsExcludedApp = ref("");
 const hintMargin = ref(1.0);
 const hintDelayMs = ref(500);
-
-const isWindowsPlatform =
-  typeof navigator !== "undefined" && /win/i.test(navigator.platform || navigator.userAgent);
-const isMacPlatform =
-  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent);
 
 const excludedAppPlaceholder = isWindowsPlatform
   ? "如 KeePassXC.exe、Bitwarden.exe、1Password.exe"

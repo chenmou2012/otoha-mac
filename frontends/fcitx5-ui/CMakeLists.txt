@@ -15,33 +15,10 @@ find_package(Fcitx5ModuleNotificationItem QUIET)
 find_package(nlohmann_json QUIET)
 find_package(PkgConfig REQUIRED)
 
-# 定位或按需编译纯 Rust 渲染与动效静态库 crates/otoha-ui-renderer
+# 定位或按需编译纯 Rust 渲染与动效静态库 crates/otoha-ui-renderer（复用共享 CMake 模块，强制 --locked）
 set(_otoha_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
-set(_otoha_ui_lib_name "libotoha_ui_renderer.a")
-
-if(DEFINED OTOHA_UI_RENDERER_LIB AND EXISTS "${OTOHA_UI_RENDERER_LIB}")
-    set(_otoha_ui_lib_resolved "${OTOHA_UI_RENDERER_LIB}")
-elseif(EXISTS "${_otoha_repo_root}/target/release/${_otoha_ui_lib_name}")
-    set(_otoha_ui_lib_resolved "${_otoha_repo_root}/target/release/${_otoha_ui_lib_name}")
-elseif(EXISTS "${_otoha_repo_root}/target/debug/${_otoha_ui_lib_name}")
-    set(_otoha_ui_lib_resolved "${_otoha_repo_root}/target/debug/${_otoha_ui_lib_name}")
-else()
-    find_program(_otoha_cargo_bin cargo)
-    if(_otoha_cargo_bin)
-        message(STATUS "未发现预编译 ${_otoha_ui_lib_name}，正在调用 cargo 构建 otoha-ui-renderer...")
-        execute_process(
-            COMMAND "${_otoha_cargo_bin}" build --release -p otoha-ui-renderer
-            WORKING_DIRECTORY "${_otoha_repo_root}"
-            RESULT_VARIABLE _otoha_cargo_rc
-        )
-        if(NOT _otoha_cargo_rc EQUAL 0)
-            message(FATAL_ERROR "自动构建 crates/otoha-ui-renderer 失败（退出码 ${_otoha_cargo_rc}）")
-        endif()
-        set(_otoha_ui_lib_resolved "${_otoha_repo_root}/target/release/${_otoha_ui_lib_name}")
-    else()
-        message(FATAL_ERROR "未找到 ${_otoha_ui_lib_name} 且系统无 cargo；请先运行 cargo build --release -p otoha-ui-renderer")
-    endif()
-endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/OtohaCommon.cmake")
+otoha_resolve_cargo_staticlib(_otoha_ui_lib_resolved otoha-ui-renderer otoha_ui_renderer OTOHA_UI_RENDERER_LIB "${_otoha_repo_root}")
 
 set(_otoha_ui_sources
     src/otoha_ui.cpp
@@ -119,19 +96,8 @@ set_target_properties(otohaui PROPERTIES
 )
 target_include_directories(otohaui PRIVATE ${_otoha_ui_includes})
 target_compile_definitions(otohaui PRIVATE ${_otoha_ui_defs})
-target_link_libraries(otohaui PRIVATE ${_otoha_ui_libs} ${CMAKE_DL_LIBS})
-
-if(TARGET nlohmann_json::nlohmann_json)
-    target_link_libraries(otohaui PRIVATE nlohmann_json::nlohmann_json)
-elseif(DEFINED JSON_INCLUDE_DIR AND EXISTS "${JSON_INCLUDE_DIR}")
-    target_include_directories(otohaui PRIVATE "${JSON_INCLUDE_DIR}")
-elseif(EXISTS "/usr/include/nlohmann/json.hpp")
-    target_include_directories(otohaui PRIVATE "/usr/include")
-elseif(EXISTS "${_otoha_repo_root}/.deps/json.hpp")
-    target_include_directories(otohaui PRIVATE "${_otoha_repo_root}/.deps")
-else()
-    message(FATAL_ERROR "未找到 nlohmann/json.hpp，请安装 nlohmann-json 或通过 -DJSON_INCLUDE_DIR 指定头文件路径")
-endif()
+target_link_libraries(otohaui PRIVATE ${_otoha_ui_libs})
+otoha_link_nlohmann_json(otohaui PRIVATE "${_otoha_repo_root}" TRUE)
 
 if(NOT APPLE AND NOT WIN32)
     target_link_options(otohaui PRIVATE

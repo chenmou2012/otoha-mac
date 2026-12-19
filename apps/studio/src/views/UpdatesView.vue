@@ -22,6 +22,8 @@ import SettingsGroup from "../components/ui/SettingsGroup.vue";
 import StatusBadge from "../components/ui/StatusBadge.vue";
 import ToggleSwitch from "../components/ui/ToggleSwitch.vue";
 import { INFERENCE_CENTER_TITLE } from "../composables/navigation";
+import { useClipboardCopy } from "../composables/useClipboardCopy";
+import { formatMiB } from "../utils/format";
 import type { ServiceStatusSnapshot } from "../types/dashboard";
 import type {
   HeartbeatPayload,
@@ -50,7 +52,11 @@ const emit = defineEmits<{
   (e: "notify", msg: string): void;
 }>();
 
-const copiedCmd = ref<string | null>(null);
+const { copiedKey: copiedCmd, copy: copyClipboard } = useClipboardCopy({
+  durationMs: 1600,
+  onSuccess: (msg) => emit("notify", msg ?? "已复制到剪贴板"),
+  onError: (msg) => emit("notify", msg),
+});
 const endpointInput = ref("");
 
 watch(
@@ -113,10 +119,6 @@ const appDownloadProgress = computed(() =>
   props.progress?.kind === "app" ? props.progress : null,
 );
 
-function formatMiB(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
-
 function formatTime(iso: string | null | undefined): string {
   if (!iso) return "尚未检测";
   const d = new Date(iso);
@@ -124,16 +126,7 @@ function formatTime(iso: string | null | undefined): string {
 }
 
 async function copyText(id: string, text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    copiedCmd.value = id;
-    emit("notify", "已复制到剪贴板");
-    setTimeout(() => {
-      if (copiedCmd.value === id) copiedCmd.value = null;
-    }, 1600);
-  } catch {
-    emit("notify", "剪贴板写入失败");
-  }
+  await copyClipboard(text, id, { successMessage: "已复制到剪贴板" });
 }
 
 function saveCustomEndpoint() {
@@ -515,7 +508,7 @@ function saveCustomEndpoint() {
                         class="otoha-btn-secondary border-primary/35 bg-primary-bg px-2.5 py-1 text-xs text-primary hover:bg-primary-hover"
                         @click="emit('download-app', rel.version)"
                       >
-                        下载（{{ formatMiB(rel.assets[assetKey].size_bytes) }}）
+                        下载（{{ formatMiB(rel.assets[assetKey]?.size_bytes ?? 0) }}）
                       </button>
                       <button
                         v-else-if="rel.release_page_url"

@@ -61,8 +61,22 @@ export const SCHEME_LABELS: Record<string, string> = {
   zrm: "自然码双拼",
   mspy: "微软双拼",
   sogou: "搜狗双拼",
-  abc: "智能 ABC",
+  abc: "智能 ABC 双拼",
   ziguang: "紫光双拼",
-  jiajia: "拼音加加",
+  jiajia: "拼音加加双拼",
   custom: "自定义双拼",
 };
+
+/** 历史 Rime 方案 ID 别名（用于统计报表与分享卡片兼容旧记录展示）。 */
+export const LEGACY_SCHEME_LABELS: Record<string, string> = {
+  otoha_double_pinyin_flypy: "小鹤双拼",
+  otoha_rime_ice: "全拼",
+};
+
+export function formatSchemeLabel(id: string, markLegacy = false): string {
+  if (id in SCHEME_LABELS) return SCHEME_LABELS[id];
+  if (id in LEGACY_SCHEME_LABELS) {
+    return markLegacy ? `${LEGACY_SCHEME_LABELS[id]}（旧）` : LEGACY_SCHEME_LABELS[id];
+  }
+  return id;
+}

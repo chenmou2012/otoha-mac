@@ -206,8 +206,7 @@ class OtohaTranslator : public rime::Translator {
 
     std::string payload = msg.dump();
     std::string reply_line;
-    const int timeout_ms = otoha::IpcClient::sync_timeout_ms_for_syllables(
-        std::max<size_t>(2, input.size() / 2));
+    const int timeout_ms = otoha::IpcClient::default_sync_timeout_ms();
     const otoha::IpcStatus ipc_st = g_rt.ipc.roundtrip_ex(payload, &reply_line, timeout_ms);
     otoha::zeroize_string(payload);
     if (ipc_st == otoha::IpcStatus::TimedOut) {
