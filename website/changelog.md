@@ -7,6 +7,34 @@ description: Otoha 音羽输入法各正式版本演进记录，包含架构重�
 
 本页记录 Otoha 音羽输入法的版本变更。已发布二进制请以 [下载中心](/download) 公布的当前版本为准。
 
+## v0.5.0（2026-12-19）
+
+Otoha V2 架构首个正式版本（Linux Fcitx5 便携包随附 `otoha-runtime`、`otohactl`、`otoha-studio` 与 `libotoha.so` / `libotohaui.so`），完整收录 `v0.5.0-rc.1`、`v0.5.0-rc.2` 全部能力，并完成本地安装/升级收口、构建溯源版本号、架构去重与历史遗留清理。
+
+### 破坏性变更（Breaking Changes）
+- **终止加载 `OMP v1.0`（ONNX）模型包与移除 Ed25519 旧签名双轨**：自 `v0.4.x` 升级的用户需在 Otoha Studio「推理引擎」页或通过 `install.sh` 切换至 `OMP v2.0` 模型（默认 `otoha-v2-flash-1217-w4dec-i8`）；在线更新目录验签完全收口为 OpenPGP 单轨（主/冷备双私钥分离签名）。
+- **不再提供旧版安装迁移与单模型软链**：移除 `~/.local/share/otoha/model` 旧软链、`studio_updater.json` / `otoha-update.timer` / v1 `user_learning.db` 一次性过渡迁移逻辑，以及废弃配置项 `inline_preedit`、`candidate_nav_mode` 与 `feature_flags.short_lexicon_only`（旧配置文件中的残留字段仍自动忽略，不阻断启动）。
+
+### 新增（Added）
+- **编译期 Git Commit Hash 构建版本号与目录溯源**：`otoha-runtime`、`otohactl`、`otoha-studio` 与 `libotoha.so` / `libotohaui.so` 启动日志统一携带 SemVer 2.0.0 构建元数据（`0.5.0+g<7位hash>`，本地有已跟踪未提交改动时附 `.dirty`）；Rust 侧版本比较统一采用 `semver::Version::cmp_precedence()` 忽略 `+build`，匿名遥测自动剥离 `+build`；在线目录 `AppReleaseEntry` 新增可选 `git_commit` 字段并在 Studio 更新页展示。
+- **统一安装与原子热升级入口（`otohactl apply-bundle`）**：将 `install.sh`、`otohactl update apply` 与 Otoha Studio 应用升级收口到单一 `otohactl apply-bundle` 实现，支持系统 Fcitx5 插件批量单次 Polkit/sudo 提权、文件未变化时跳过提权以及健康检查失败自动回滚。
+- **零网络共享服务层与 8-Crate 零网络审计**：抽离零网络 `otoha-svc` 供 `otoha-ctl` 与 `otoha-studio` 共用，CI 编译期零网络审计覆盖全部 8 个核心与客户端 crate（`otoha-rt`、`otoha-session`、`otoha-ui-renderer`、`otoha-storage`、`otoha-protocol`、`otoha-svc`、`otoha-ctl`、`otoha-studio`）。
+
+### 变更（Changed）
+- **自动更新安全阀收紧**：`can_auto_update_app()` 同时校验 `$OTOHA_HOME/install-manifest.json` 与 `current_exe` 位于 `$OTOHA_HOME` 目录内，避免非自托管安装误触发原地覆盖。
+- **单源类型与工程契约对齐**：工作区 10 个 Rust crate 统一继承根 `Cargo.toml` `[workspace.package]` 版本号；更新与服务协议类型通过 `ts-rs` 单源导出至 Studio；`sign-catalog.mjs` 与 `sync-catalog.mjs` 复用服务端校验器与 OpenPGP 验签。
+
+### 修复（Fixed）
+- **GUI 应用自更新缺少管理员提权弹窗**：修复在 KDE 等桌面环境下通过 Otoha Studio 触发应用升级更新 `/usr/lib/fcitx5/` 插件时因未拉起 Polkit 提权导致升级失败的问题。
+- **Fluent 2 字号配置覆写与应用模式竞争**：统一 `11–28 px`（默认 `17.5 px`）字号钳制并修复重启仪表板覆写 `studio_ui.json` 的缺陷；新增 `SetAppModeOverride` 原子 RPC 消除按应用初始中英文模式读写竞争；修复 `fcitx5-ui` 跨窗口 `last_commit_ic_` 串话与 `st_mtim` 纳秒级文件变更检测。
+
+### 移除（Removed）
+- 移除全部 `OMP v1.0` / ONNX 遗留打包路径、Schema 与规范文档（`schema/otoha-model-manifest.schema.json`、`docs/MODEL_STANDARD.md`、`tools/stage-default-model.sh`），移除 `Message::UpdaterApplyApp` 死 RPC 与 `otoha-updater` 的 `ed25519-dalek` 直接依赖。
+
+> 以上为 `v0.5.0-rc.2` 至 `v0.5.0` 正式版的增量变更；`v0.5.0` 周期内引入的纯 Rust SIMD 原生推理、V2 上下文双模型、AI Agent + BatchTopK SAE 特征补丁、OMP v2.0 / OLP / ORP 三包体系与 Fluent 2 候选框详见下方 `v0.5.0-rc.2` 与 `v0.5.0-rc.1` 条目。
+
+---
+
 ## v0.5.0-rc.2（2026-12-18）
 
 聚焦桌面视觉交互、Fluent 2 候选框动效与双拼细节打磨的第二个候选发布版本（Linux Fcitx5 便携包随附 `libotoha.so` 与 `libotohaui.so`）。

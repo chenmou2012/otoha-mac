@@ -44,7 +44,7 @@ Otoha 遵循**默认离线、先授权后联网**原则。全部 6 个核心与�
 | `client_id` | 随机 UUIDv4 | 开启时在本地随机生成，与硬件无关，可随时重置 |
 | `os` | `linux` / `windows` / `macos` | 操作系统 |
 | `arch` | `x86_64` | CPU 架构 |
-| `app_version` | `0.5.0-rc.1` | 当前 Otoha 版本 |
+| `app_version` | `0.5.0` | 当前 Otoha 版本 |
 | `model_id` | `otoha-v2-flash-1217-w4dec-i8` | 当前启用的 `.omp` 模型标识 |
 | `channel` | `stable` | 更新通道 |
 

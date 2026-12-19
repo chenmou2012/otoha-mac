@@ -45,7 +45,7 @@ body:
     attributes:
       label: Otoha 版本与模型包 ID
       description: 可在 Otoha Studio「诊断」页或执行 `otohactl status` 查看
-      placeholder: 例如：otoha 0.5.0-rc.2 / otoha-v2-flash-1217-w4dec-i8
+      placeholder: 例如：otoha 0.5.0+g8e3236a / otoha-v2-flash-1217-w4dec-i8
     validations:
       required: true
 

@@ -7,32 +7,25 @@ description: 使用 Get-FileHash、sha256sum 与 gpg --verify 独立核验 Otoha
 
 `otoha-runtime`（`otoha-updater`）内置了纯 Rust OpenPGP 自动验签与 SHA-256 校验逻辑。如果你希望不依赖 Otoha 自身工具，也可以用系统自带哈希命令和本机 `gpg` 对安装包、`.omp` 模型和线上更新目录做独立复核。
 
-## 1. 核验安装包与 `.omp` 模型 SHA-256
+## 1. 核验便携包与 `.omp` 模型 SHA-256
 
-以当前公开发布版本 `v0.4.2-rc.1`（`Otoha-Setup-0.4.2-rc.1-x64.exe`）与首选旗舰模型 `otoha-20261205h.omp` 为例：
+以 `v0.5.0` Linux 便携包（`otoha-0.5.0-linux-x86_64.tar.gz`）与默认主力模型 `otoha-v2-flash-1217-w4dec-i8.omp` 为例：
 
-::: code-group
-```powershell [Windows（PowerShell）]
-# 核验 Windows 安装包
-Get-FileHash .\Otoha-Setup-0.4.2-rc.1-x64.exe -Algorithm SHA256
+```bash
+# 核验 Linux 便携程序包
+sha256sum otoha-0.5.0-linux-x86_64.tar.gz
 
-# 核验手动下载的 .omp 模型包
-Get-FileHash .\otoha-20261205h.omp -Algorithm SHA256
+# 核验手动下载的 OMP v2.0 模型包
+sha256sum otoha-v2-flash-1217-w4dec-i8.omp
 ```
 
-```bash [Linux / macOS]
-sha256sum Otoha-Setup-0.4.2-rc.1-x64.exe
-sha256sum otoha-20261205h.omp
-```
-:::
+将输出的 64 位十六进制摘要与 [下载中心](/download)、[官方模型卡](/models/catalog) 或同源 `.sha256` 校验文件逐字核对：
 
-将输出的 64 位十六进制摘要与 [下载中心](/download)、[官方模型卡](/models/catalog) 或同源校验文件逐字核对：
-
-- **Windows 安装包（`v0.4.2-rc.1`）**
-  - 官方校验文件：[Otoha-Setup-0.4.2-rc.1-x64.sha256](https://dl.otoha.madoromi.dev/releases/v0.4.2-rc.1/Otoha-Setup-0.4.2-rc.1-x64.sha256)
-  - SHA-256：`cde9f9fde7521645d15a1516ef353fbe3ce4b135a81bf20033e3efd5462cfa93`
-- **官方首选模型（`otoha-20261205h.omp`）**
-  - SHA-256：`88787c3ff934dcd6dbaebfdbf577bb1b00b93c45226069dcb9e308a94938b9f0`
+- **Linux 便携包（`v0.5.0`）**
+  - 官方校验文件：[otoha-0.5.0-linux-x86_64.tar.gz.sha256](https://dl.otoha.madoromi.dev/releases/v0.5.0/otoha-0.5.0-linux-x86_64.tar.gz.sha256)
+  - 精确摘要以 [下载中心](/download) 实时同步的签名目录为准
+- **默认主力模型（`otoha-v2-flash-1217-w4dec-i8.omp`）**
+  - SHA-256：`e5d945ef5ff455b2ff8110834065789214e04ba65b9ad2bdb088fedcb1546832`
 
 ## 2. 使用本机 `gpg` 核验线上更新目录
 
