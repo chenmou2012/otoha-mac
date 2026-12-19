@@ -13,6 +13,7 @@ import DownloadMatrix from "./components/DownloadMatrix.vue";
 import HomeLanding from "./components/HomeLanding.vue";
 import HomeMetricsStrip from "./components/HomeMetricsStrip.vue";
 import ImeDemoWidget from "./components/ImeDemoWidget.vue";
+import MermaidDiagram from "./components/MermaidDiagram.vue";
 import ModelCatalogCards from "./components/ModelCatalogCards.vue";
 import ParetoChart from "./components/ParetoChart.vue";
 import PlatformSupportGrid from "./components/PlatformSupportGrid.vue";
@@ -25,6 +26,7 @@ const theme: Theme = {
     app.component("HomeLanding", HomeLanding);
     app.component("HomeMetricsStrip", HomeMetricsStrip);
     app.component("ImeDemoWidget", ImeDemoWidget);
+    app.component("MermaidDiagram", MermaidDiagram);
     app.component("DownloadMatrix", DownloadMatrix);
     app.component("ModelCatalogCards", ModelCatalogCards);
     app.component("BenchmarkComparison", BenchmarkComparison);

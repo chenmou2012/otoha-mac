@@ -81,10 +81,24 @@ export default defineConfig({
   },
 
   markdown: {
+    math: true,
     lineNumbers: false,
     theme: {
       light: "github-light",
       dark: "github-dark-dimmed",
+    },
+    config(md) {
+      const defaultFence = md.renderer.rules.fence;
+      md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        if (token.info.trim().toLowerCase() === "mermaid") {
+          const encoded = encodeURIComponent(token.content);
+          return `<ClientOnly><MermaidDiagram code="${encoded}" /></ClientOnly>`;
+        }
+        return defaultFence
+          ? defaultFence(tokens, idx, options, env, self)
+          : self.renderToken(tokens, idx, options);
+      };
     },
   },
 

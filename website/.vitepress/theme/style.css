@@ -605,8 +605,9 @@ summary:focus-visible,
 }
 
 .vp-doc table {
-  display: table;
-  width: 100%;
+  display: block;
+  width: max-content;
+  max-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
   border-radius: var(--otoha-radius-md);
@@ -615,9 +616,20 @@ summary:focus-visible,
   border-bottom-color: var(--otoha-border-elevation-bottom);
   background-color: var(--otoha-surface);
   box-shadow: var(--otoha-shadow-card);
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   font-variant-numeric: tabular-nums;
   font-size: 14px;
+}
+
+.vp-doc table th,
+.vp-doc table td {
+  overflow-wrap: break-word;
+}
+
+.vp-doc table :not(pre) > code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .vp-doc th,
@@ -651,11 +663,14 @@ summary:focus-visible,
   background-color: var(--otoha-nav-hover);
 }
 
-@media (max-width: 767px) {
-  .vp-doc table {
-    display: block;
-    overflow-x: auto;
-  }
+/* MathJax 内联/块级公式在窄屏下防止撑破正文 */
+.vp-doc mjx-container {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.vp-doc mjx-container[display="true"] {
+  padding: 0.25rem 0;
 }
 
 .vp-doc div[class*="language-"] {

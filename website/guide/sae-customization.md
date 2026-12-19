@@ -80,7 +80,7 @@ https://raw.githubusercontent.com/sakura-madoromi/otoha-ime/main/skills/otoha-sa
 
 ### 4. 导入补丁生效
 
-Agent 汇报完改前改后对照表、你确认满意之后，打开 **Otoha Studio → 推理引擎**，在对应 OMP 模型卡片的 **SAE 特征补丁管理器** 中点击「导入 `.safetensors` 补丁」即可热挂载，不需要重启输入法或重导原模型。习惯命令行的话直接执行：
+Agent 汇报完改前改后对照表、你确认满意之后，你实际导入到输入法的是编译好的 **`*.sae_patch.safetensors`**（`edits.json` 只是 Agent 调参用的中间配方文件，不需要导入）。打开 **Otoha Studio → 推理引擎**，在对应 OMP 模型卡片的 **SAE 特征补丁管理器** 中点击「导入 `.safetensors` 补丁」即可热挂载，不需要重启输入法或重导原模型。习惯命令行的话直接执行：
 
 ```bash
 # 导入并热挂载稀疏 JumpReLU 特征补丁（自动按 checkpoint_sha256 绑定对应 OMP 模型）
@@ -99,6 +99,20 @@ otohactl model import ./my-otoha-flash-custom.omp --switch
 ## 技术细节
 
 下面的内容主要供 Coding Agent 查阅，也方便对内部电路和数学机制感兴趣的开发者了解实现细节。
+
+### `edits.json` 与 `sae_patch.safetensors` 的区别
+
+定制过程中会出现两个名字相近的文件，它们分别是**配方（源码）**与**编译后的产物**：
+
+- **`edits.json`（配方 / 中间配置）**：给人与 Agent 读写的几十行纯文本 JSON，只记录“要改哪几个位点的哪几号特征、放缩倍率 `scale`、偏置 `shift`、门槛偏移 `threshold_offset` 和修改理由”，**不包含任何神经网络权重向量**。Agent 调参和跑回归验证时只改它。
+- **`*.sae_patch.safetensors`（最终导入输入法的二进制补丁）**：全量 SAE 权重 `sae_weights.safetensors` 有十多到四十多 MB，输入法运行时不会把它常驻内存。执行 `sae_customize_model.py build-patch` 后，工具会按 `edits.json` 里的特征编号，从全量 SAE 里**只抽取被改到的那几条特征对应的行向量**（`w_enc`、`w_dec`、`eff_bias`、`threshold`），连同绑定的 `checkpoint_sha256` 和原始 `edits.json` 元数据一起编译成几 KB 到几十 KB 的 `sae_patch.safetensors`。
+
+```mermaid
+flowchart LR
+  E["edits.json\n（配方：特征编号与参数）"] --> B["sae_customize_model.py\nbuild-patch"]
+  W["sae_weights.safetensors\n（12–46 MiB 全量 SAE 字典）"] --> B
+  B --> P["my-patch.sae_patch.safetensors\n（3–64 KiB 稀疏补丁，导入 Studio / otohactl）"]
+```
 
 ### 实测案例：给 Flash 1217 修正技术语境的「异步」
 
@@ -181,12 +195,21 @@ otoha-v2-flash-1217-sae/
 
 #### 下载与校验
 
-| 资产 | 适用模型与规格 | 体积 | 许可证 | 下载地址与 SHA-256 |
-| :--- | :--- | :---: | :---: | :--- |
-| **`otoha-v2-flash-1217-sae.tar.zst`** | `Otoha V2 Flash 1217`（`40.3M` · 6 位点 `12,022` 活特征 · $R^2$ `0.817–0.935`） | `12.65 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/otoha-v2-flash-1217-sae.tar.zst`<br>`2b7bd81a7355225325994af2fabc8db439eaf7dc17fa92f0f645473b08f20aae` |
-| **`m261216flash-soup-best-ptbf16.pt`** | `Otoha V2 Flash 1217` BF16 源权重 | `77.4 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/m261216flash-soup-best-ptbf16.pt`<br>`d6b10f3b11652728580f3775a5cd31c355e3f149b71004206bf7de31da28d02f` |
-| **`otoha-v2-pro-1215-sae.tar.zst`** | `Otoha V2 Pro 1215`（`98.7M` · 6 位点 `21,519` 活特征 · $R^2$ `0.847–0.990`） | `43.54 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/otoha-v2-pro-1215-sae.tar.zst`<br>`22335e81d09a76de05dd8e73a3b127af8f495e6f79309db29d6ee652aeb64a93` |
-| **`m261212pro-soup-best-ptbf16.pt`** | `Otoha V2 Pro 1215` BF16 源权重 | `189.9 MiB` | `Apache-2.0` | `https://dl.otoha.madoromi.dev/sae/m261212pro-soup-best-ptbf16.pt`<br>`45a612aab04e741f3b4f788d98c3c004ac6f942e20c4207bf34832093c11286d` |
+| 资产下载 | 适用模型与规格 | 体积 | 许可证 |
+| :--- | :--- | :---: | :---: |
+| [`otoha-v2-flash-1217-sae.tar.zst`](https://dl.otoha.madoromi.dev/sae/otoha-v2-flash-1217-sae.tar.zst) | `Otoha V2 Flash 1217`（`40.3M` · 6 位点 `12,022` 活特征 · $R^2$ `0.817–0.935`） | `12.65 MiB` | `Apache-2.0` |
+| [`m261216flash-soup-best-ptbf16.pt`](https://dl.otoha.madoromi.dev/sae/m261216flash-soup-best-ptbf16.pt) | `Otoha V2 Flash 1217` BF16 源权重 | `77.4 MiB` | `Apache-2.0` |
+| [`otoha-v2-pro-1215-sae.tar.zst`](https://dl.otoha.madoromi.dev/sae/otoha-v2-pro-1215-sae.tar.zst) | `Otoha V2 Pro 1215`（`98.7M` · 6 位点 `21,519` 活特征 · $R^2$ `0.847–0.990`） | `43.54 MiB` | `Apache-2.0` |
+| [`m261212pro-soup-best-ptbf16.pt`](https://dl.otoha.madoromi.dev/sae/m261212pro-soup-best-ptbf16.pt) | `Otoha V2 Pro 1215` BF16 源权重 | `189.9 MiB` | `Apache-2.0` |
+
+下载完成后可直接核对 SHA-256：
+
+```text
+2b7bd81a7355225325994af2fabc8db439eaf7dc17fa92f0f645473b08f20aae  otoha-v2-flash-1217-sae.tar.zst
+d6b10f3b11652728580f3775a5cd31c355e3f149b71004206bf7de31da28d02f  m261216flash-soup-best-ptbf16.pt
+22335e81d09a76de05dd8e73a3b127af8f495e6f79309db29d6ee652aeb64a93  otoha-v2-pro-1215-sae.tar.zst
+45a612aab04e741f3b4f788d98c3c004ac6f942e20c4207bf34832093c11286d  m261212pro-soup-best-ptbf16.pt
+```
 
 #### `features.jsonl` 单行 Schema
 
