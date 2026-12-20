@@ -61,8 +61,8 @@ const VIEWS: ViewSpec[] = [
     getY: (s) => s.realCtxP1,
     formatTickX: (v) => `${v}ms`,
     footerLines: [
-      "硬件与口径：全部数据均实测于同一台服务器 CPU（AMD Ryzen 5 3500X，6 核 6 线程 Zen 2，纯 AVX2 无 AVX-512/VNNI，fast-300 空闲延迟校准）。",
-      "支配参考区：浅蓝渐变区严格以 Otoha V2 单核 1T 前沿（与全部竞品同为 taskset -c 0 单核单线程）为界；多核 3T/4T 曲线以虚线菱形单独标示真实桌面手感。Otoha V2 Pro 1215 真实前文整句 P@1 达 95.39%（W8 综合 90.74%）。",
+      "硬件与口径：全部数据在 AMD Ryzen 5 3500X（6 核 Zen 2，纯 AVX2 无 VNNI）上经 3 轮独立空载复测（三轮精度漂移 0.0000 pp，延迟取三轮均值；Otoha 采用哑音节预热前文，水杉 MSIME 同步预热上文）。",
+      "同等并行与避嫌对照：圆点为严格单核 1T（浅蓝支配区严格以 Otoha 1T 前沿为界），菱形为多核 3T/4T；同步纳入水杉 8x448 3T（9.17 ms）与 4T+万象Gram 满配（69.37% / 10.07 ms）及青简知意 L12 3T（47.63 ms）。",
     ],
   },
   {
@@ -84,8 +84,8 @@ const VIEWS: ViewSpec[] = [
     getY: (s) => s.compositeP1,
     formatTickX: (v) => `${v}ms`,
     footerLines: [
-      "硬件与口径：全部数据均实测于同一台服务器 CPU（AMD Ryzen 5 3500X，纯 AVX2 无 AVX-512/VNNI）；所有开源竞品与 Otoha V2 实线前沿均严格绑定单物理核（taskset -c 0，1T）。",
-      "纯 AVX2 量化特性：无 VNNI 机器上，W4A8（W4+I4 / W4Dec+I8）天然避免 16-bit 累加饱和、保持完整 group-32 8-bit 激活精度，较 W8 快 1.8×；Pro 1215 W4Dec+I8 在 4T 下仅 7.10ms 即达 89.81%，W8 以 12.94ms 推至 90.74%。",
+      "硬件与口径：AMD Ryzen 5 3500X 三轮空载均值；圆点统一绑定单核 1T，菱形为多核 3T/4T 对等（含水杉 8x448 3T 9.17 ms、4T+万象Gram 满配 69.37%@10.07 ms、青简知意 L12 3T 47.63 ms）。",
+      "纯 AVX2 量化特性：无 VNNI 上 W4A8 较 W8 快约 1.8×；Pro 1215 W4Dec+I8 4T 仅 7.04 ms 达 89.77%，W8 4T 以 12.68 ms 推至 90.85%；零分隔符连续全拼下 Flash/Pro 仍达 88.13% / 90.38%。",
     ],
   },
   {
@@ -97,9 +97,9 @@ const VIEWS: ViewSpec[] = [
     xLabel: "推理峰值常驻内存 VmHWM（MiB，对数刻度 · 柔色光环面积对应磁盘体积）",
     yLabel: "加权综合整句准确率（P@1）",
     xMin: 20,
-    xMax: 680,
-    xTicks: [25, 40, 60, 80, 100, 150, 200, 300, 500],
-    majorXTicks: [25, 100, 300, 500],
+    xMax: 920,
+    xTicks: [25, 40, 60, 80, 100, 150, 200, 300, 500, 750],
+    majorXTicks: [25, 100, 300, 750],
     yMin: 36,
     yMax: 96.5,
     yTicks: [40, 50, 60, 70, 80, 90],
@@ -107,8 +107,8 @@ const VIEWS: ViewSpec[] = [
     getY: (s) => s.compositeP1,
     formatTickX: (v) => `${v}M`,
     footerLines: [
-      "内存口径：所有系统均于 AMD Ryzen 5 3500X 读取独立进程 /proc/<pid>/status VmHWM 峰值常驻内存，包含词库与全部推理缓冲。",
-      "Otoha V2 神经权重体积（OMP v2.0）：Flash 1217 W4+I4 31.0 MiB（83.0 MiB RSS）、W4Dec+I8 44.8 MiB（111.3 MiB RSS）、W8 47.3 MiB；Pro 1215 W4+I4 73.6 MiB、W4+I8 83.2 MiB（191.4 MiB RSS）、W8 110.4 MiB（250.0 MiB RSS），全区间低于主流神经与大型词库方案。",
+      "内存口径：所有系统均于 AMD Ryzen 5 3500X 读取独立进程 /proc/<pid>/status VmHWM 峰值常驻内存（三轮最大值），包含词库与全部推理缓冲。",
+      "Otoha V2 神经权重体积（OMP v2.0）：Flash 1217 W4+I4 31.0 MiB（83.0 MiB RSS）、W4Dec+I8 44.8 MiB（111.3 MiB RSS）；Pro 1215 W4Dec+I8 83.2 MiB（189.8 MiB RSS）、W8 110.4 MiB（250.5 MiB RSS）；水杉 8x448+万象Gram 满配峰值内存 727.3 MiB。",
     ],
   },
   {
@@ -130,8 +130,8 @@ const VIEWS: ViewSpec[] = [
     getY: (s) => s.ctxDisambigP1,
     formatTickX: (v) => `${v}ms`,
     footerLines: [
-      "反事实消歧口径：同一拼音在相反语境下检验首候选能否准确翻转；Otoha V2 Flash 1217 W4Dec+I8 仅用 2.75ms（3T）即达 90.52%（双翻 75.34%）；Pro 1215 W4+I8 达 90.10%（双翻 76.71%）、W8 达 91.55%（双翻 78.77%、抗干扰 85.36%）。",
-      "作为对照，开源神经重排最高分青简+知意 L12 在 R5 3500X 单核耗时 103.37ms、消歧 76.91%（双翻 43.15%），水杉与 Rime 统计词库双翻均为 0%。",
+      "反事实消歧口径：同一拼音在相反语境下检验首候选能否准确翻转；Flash 1217 W4Dec+I8 仅用 2.79 ms（3T）达 90.52%（双翻 75.34%）；Pro 1215 W4Dec+I8 达 90.31%（双翻 77.40%）、W8 达 91.55%（双翻 78.77%）。",
+      "公平注记：青简+知意 L12 在 3T 耗时 47.63 ms（1T 99.96 ms）、双翻 43.15%；水杉 MSIME 双翻 0% 源自其上游 ordering.rs 对词典直出命中豁免神经重排的产品设计；Rime librime C API 不支持注入外部上文。",
     ],
   },
 ];
@@ -284,7 +284,7 @@ interface CoordPoint {
   cy: number;
   color: string;
   group: string;
-  shape: "circle_hero" | "diamond_hero" | "star" | "circle";
+  shape: "circle_hero" | "diamond_hero" | "diamond_comp" | "star" | "circle";
   haloR: number;
 }
 
@@ -346,15 +346,24 @@ const points = computed<CoordPoint[]>(() => {
     "msime-engine-pure",
     "msime-onnx-6x256",
     "msime-onnx-8x448",
+    ...(v.id !== "memory" ? ["msime-onnx-8x448-3t"] : []),
+    "msime-onnx-8x448-4t-gram",
     "qingjian-dict-pure",
     "qingjian-zhiyi-feather",
     "qingjian-zhiyi-l12",
+    ...(v.id !== "memory" ? ["qingjian-zhiyi-feather-3t", "qingjian-zhiyi-l12-3t"] : []),
     "qingjian-tongbian-rerank",
     "qingjian-tongbian",
   ];
   const order = [...compOrder, ...multiT, ...oneT];
   const oneTSet = new Set(oneT);
   const multiTSet = new Set(multiT);
+  const compMtSet = new Set([
+    "msime-onnx-8x448-3t",
+    "msime-onnx-8x448-4t-gram",
+    "qingjian-zhiyi-feather-3t",
+    "qingjian-zhiyi-l12-3t",
+  ]);
 
   const out: CoordPoint[] = [];
   for (const id of order) {
@@ -365,6 +374,8 @@ const points = computed<CoordPoint[]>(() => {
       shape = "circle_hero";
     } else if (multiTSet.has(id)) {
       shape = "diamond_hero";
+    } else if (compMtSet.has(id)) {
+      shape = "diamond_comp";
     } else if (id === "qingjian-tongbian-rerank" || id === "qingjian-tongbian") {
       shape = "star";
     }
@@ -469,6 +480,27 @@ const trajectories = computed<TrajectoryLine[]>(() => {
       color: p.msime,
       width: 1.65,
     },
+    ...(v !== "memory"
+      ? [
+          {
+            id: "msime_mt",
+            group: "msime",
+            d: buildPath(["msime-onnx-8x448-3t", "msime-onnx-8x448-4t-gram"]),
+            color: p.msime,
+            width: 1.45,
+            dashed: "4 3",
+          },
+        ]
+      : [
+          {
+            id: "msime_gram",
+            group: "msime",
+            d: buildPath(["msime-onnx-8x448", "msime-onnx-8x448-4t-gram"]),
+            color: p.msime,
+            width: 1.45,
+            dashed: "4 3",
+          },
+        ]),
     {
       id: "zhiyi",
       group: "zhiyi",
@@ -476,6 +508,18 @@ const trajectories = computed<TrajectoryLine[]>(() => {
       color: p.zhiyi,
       width: 1.65,
     },
+    ...(v !== "memory"
+      ? [
+          {
+            id: "zhiyi_mt",
+            group: "zhiyi",
+            d: buildPath(["qingjian-zhiyi-feather-3t", "qingjian-zhiyi-l12-3t"]),
+            color: p.zhiyi,
+            width: 1.45,
+            dashed: "4 3",
+          },
+        ]
+      : []),
   ];
 
   if (multiT.length >= 2) {
@@ -559,6 +603,7 @@ const annotations = computed<TextAnnotation[]>(() => {
     add("msime-onnx-6x256", -15, -10, "end", "6x256 (101M)", 10.7);
     add("msime-onnx-8x448", 0, -21, "middle", "8x448 (123M)", 10.7);
     add("msime-onnx-8x448", 0, -36, "middle", "水杉 MSIME", 12.0, 600, "fam");
+    add("msime-onnx-8x448-4t-gram", -12, -24, "end", "8x448+Gram (480M)", 10.6, 500);
 
     add("qingjian-dict-pure", -14, 5, "end", "青简词图 (122M)", 10.7);
     add("qingjian-zhiyi-feather", -16, -4, "end", "Feather (195M)", 10.7);
@@ -570,15 +615,15 @@ const annotations = computed<TextAnnotation[]>(() => {
 
     add("otoha-v2-flash-1217-w4i4-1t-b3", -12, -16, "end", "Flash 1217 W4+I4", 11.4, 700, "l1");
     add("otoha-v2-flash-1217-w4i4-1t-b3", -12, -1, "end", "83.0 MiB · 权重 31.0M · 88.3%", 11.0, 600, "l2");
-    add("otoha-v2-flash-1217-w4dec-i8-1t-b3", -10, 22, "end", "Flash 1217 W4Dec+I8 · 111.3M · 88.6%", 11.1, 600);
+    add("otoha-v2-flash-1217-w4dec-i8-1t-b3", -10, 22, "end", "Flash 1217 W4Dec+I8 · 111.3M · 88.7%", 11.1, 600);
     add("otoha-v2-pro-w4i4-1t-b3", -14, -14, "end", "Pro 1215 W4+I4 · 170.3M", 11.1, 600);
-    add("otoha-v2-pro-w4i8-1t-b3", 14, 18, "start", "Pro 1215 W4+I8 · 191.4M · 90.1%", 11.1, 600);
+    add("otoha-v2-pro-w4i8-1t-b3", 14, 18, "start", "Pro 1215 W4Dec+I8 · 189.8M · 89.8%", 11.1, 600);
     add("otoha-v2-pro-w8-1t-b3", 14, -22, "start", "Otoha V2 Pro 1215 W8", 11.6, 700, "l1");
-    add("otoha-v2-pro-w8-1t-b3", 14, -7, "start", "250.0 MiB · 权重 110.4M · 90.7%", 11.1, 600, "l2");
+    add("otoha-v2-pro-w8-1t-b3", 14, -7, "start", "250.5 MiB · 权重 110.4M · 90.9%", 11.1, 600, "l2");
     return out;
   }
 
-  // 竞品标签（按三个延迟视图精调防重叠）
+  // 竞品标签（按三个延迟视图精调防重叠，含 3T/4T 多核与满配菱形点）
   if (vid === "real_ctx") {
     add("rime-luna-pinyin-simp", 8, 5, "start", "明月");
     add("rime-frost-no-gram", -8, 4, "end", "白霜");
@@ -587,13 +632,17 @@ const annotations = computed<TextAnnotation[]>(() => {
     add("rime-wanxiang-gram", 8, 5, "start", "万象");
 
     add("msime-engine-pure", 8, 5, "start", "水杉词图");
-    add("msime-onnx-6x256", -8, -7, "end", "6x256");
-    add("msime-onnx-8x448", 9, 5, "start", "8x448");
-    add("msime-onnx-8x448", 9, -11, "start", "水杉 MSIME", 12.2, 600, "fam");
+    add("msime-onnx-6x256", -8, -7, "end", "6x256 1T");
+    add("msime-onnx-8x448", 9, 5, "start", "8x448 1T");
+    add("msime-onnx-8x448-3t", -10, 20, "end", "8x448 3T", 10.4);
+    add("msime-onnx-8x448-4t-gram", 9, -8, "start", "8x448+Gram 4T", 10.6, 500);
+    add("msime-onnx-8x448-4t-gram", 9, -23, "start", "水杉 MSIME", 12.2, 600, "fam");
 
     add("qingjian-dict-pure", 9, 4, "start", "青简词图");
-    add("qingjian-zhiyi-feather", 9, 13, "start", "Feather");
-    add("qingjian-zhiyi-l12", 9, -3, "start", "L12");
+    add("qingjian-zhiyi-feather", 9, 13, "start", "Feather 1T");
+    add("qingjian-zhiyi-feather-3t", -8, 14, "end", "Feather 3T", 10.4);
+    add("qingjian-zhiyi-l12", 9, -3, "start", "L12 1T");
+    add("qingjian-zhiyi-l12-3t", -8, -8, "end", "L12 3T", 10.6, 500);
     add("qingjian-zhiyi-l12", 9, -18, "start", "青简 + 知意", 12.2, 600, "fam");
 
     add("qingjian-tongbian-rerank", 10, 14, "start", "含章·通变重排", 11.2, 500);
@@ -606,13 +655,17 @@ const annotations = computed<TextAnnotation[]>(() => {
     add("rime-wanxiang-gram", 8, 5, "start", "万象");
 
     add("msime-engine-pure", 8, 5, "start", "水杉词图");
-    add("msime-onnx-6x256", -8, -7, "end", "6x256");
-    add("msime-onnx-8x448", 9, -2, "start", "8x448");
-    add("msime-onnx-8x448", 9, -18, "start", "水杉 MSIME", 12.2, 600, "fam");
+    add("msime-onnx-6x256", -8, -7, "end", "6x256 1T");
+    add("msime-onnx-8x448", 9, 4, "start", "8x448 1T");
+    add("msime-onnx-8x448-3t", -10, 20, "end", "8x448 3T", 10.4);
+    add("msime-onnx-8x448-4t-gram", 9, -6, "start", "8x448+Gram 4T", 10.6, 500);
+    add("msime-onnx-8x448-4t-gram", 9, -22, "start", "水杉 MSIME", 12.2, 600, "fam");
 
     add("qingjian-dict-pure", 9, 5, "start", "青简词图");
-    add("qingjian-zhiyi-feather", 9, 13, "start", "Feather");
-    add("qingjian-zhiyi-l12", 9, -2, "start", "L12");
+    add("qingjian-zhiyi-feather", 9, 13, "start", "Feather 1T");
+    add("qingjian-zhiyi-feather-3t", -8, 14, "end", "Feather 3T", 10.4);
+    add("qingjian-zhiyi-l12", 9, -2, "start", "L12 1T");
+    add("qingjian-zhiyi-l12-3t", -8, -8, "end", "L12 3T", 10.6, 500);
     add("qingjian-zhiyi-l12", 9, -18, "start", "青简 + 知意", 12.2, 600, "fam");
 
     add("qingjian-tongbian-rerank", 10, -6, "start", "含章·通变重排", 11.2, 500);
@@ -626,13 +679,17 @@ const annotations = computed<TextAnnotation[]>(() => {
     add("rime-wanxiang-gram", 9, 4, "start", "万象");
 
     add("msime-engine-pure", 9, 14, "start", "水杉词图");
-    add("msime-onnx-6x256", -8, -8, "end", "6x256");
-    add("msime-onnx-8x448", 10, 4, "start", "8x448");
-    add("msime-onnx-8x448", 10, -12, "start", "水杉 MSIME", 12.2, 600, "fam");
+    add("msime-onnx-6x256", -8, -8, "end", "6x256 1T");
+    add("msime-onnx-8x448", 10, 5, "start", "8x448 1T");
+    add("msime-onnx-8x448-3t", -10, 20, "end", "8x448 3T", 10.4);
+    add("msime-onnx-8x448-4t-gram", 9, -8, "start", "8x448+Gram 4T", 10.6, 500);
+    add("msime-onnx-8x448-4t-gram", 9, -23, "start", "水杉 MSIME", 12.2, 600, "fam");
 
     add("qingjian-dict-pure", 9, 12, "start", "青简词图");
-    add("qingjian-zhiyi-feather", 10, 13, "start", "Feather");
-    add("qingjian-zhiyi-l12", 10, -2, "start", "L12");
+    add("qingjian-zhiyi-feather", 10, 13, "start", "Feather 1T");
+    add("qingjian-zhiyi-feather-3t", -8, 14, "end", "Feather 3T", 10.4);
+    add("qingjian-zhiyi-l12", 10, -2, "start", "L12 1T");
+    add("qingjian-zhiyi-l12-3t", -8, -8, "end", "L12 3T", 10.6, 500);
     add("qingjian-zhiyi-l12", 10, -18, "start", "青简 + 知意", 12.2, 600, "fam");
 
     add("qingjian-tongbian-rerank", 11, 5, "start", "含章·通变重排", 11.2, 500);
@@ -640,13 +697,14 @@ const annotations = computed<TextAnnotation[]>(() => {
   }
 
   // Otoha V2 主角标注（三大延迟视图通用防重叠排布）
+  const isDisambig = vid === "ctx_disambig";
   const rFlashMt = pm.get("otoha-v2-flash-1217-w4dec-i8-3t-b3")?.sys;
   if (rFlashMt) {
-    add("otoha-v2-flash-1217-w4dec-i8-3t-b3", -12, -14, "end", "Flash 1217 W4Dec+I8", 12.0, 700, "l1");
+    add("otoha-v2-flash-1217-w4dec-i8-3t-b3", -12, -16, "end", "Flash 1217 W4Dec+I8", 12.0, 700, "l1");
     add(
       "otoha-v2-flash-1217-w4dec-i8-3t-b3",
       -12,
-      1,
+      -1,
       "end",
       `3T 默认 · ${rFlashMt.latP50Ms.toFixed(2)}ms · ${getY(rFlashMt).toFixed(1)}%`,
       11.4,
@@ -659,7 +717,7 @@ const annotations = computed<TextAnnotation[]>(() => {
     add(
       "otoha-v2-flash-1217-w4dec-i8-1t-b3",
       -8,
-      22,
+      24,
       "end",
       `Flash W4Dec+I8 1T · ${rFlash1t.latP50Ms.toFixed(2)}ms`,
       11.1,
@@ -670,9 +728,9 @@ const annotations = computed<TextAnnotation[]>(() => {
   if (rFlashW8_1t) {
     add(
       "otoha-v2-flash-1217-w8-1t-b3",
-      8,
-      26,
-      "start",
+      0,
+      36,
+      "middle",
       `Flash W8 1T · ${rFlashW8_1t.latP50Ms.toFixed(2)}ms`,
       11.1,
       600,
@@ -685,12 +743,16 @@ const annotations = computed<TextAnnotation[]>(() => {
 
   const rPmt = pm.get(proW4MtId)?.sys;
   if (rPmt) {
-    add(proW4MtId, -16, -24, "end", `Otoha V2 Pro 1215 ${proW4Tag}`, 12.0, 700, "l1");
+    const pDx = isDisambig ? 6 : -16;
+    const pDy1 = -24;
+    const pDy2 = -9;
+    const pAnchor = isDisambig ? "middle" : "end";
+    add(proW4MtId, pDx, pDy1, pAnchor, `Otoha V2 Pro 1215 ${proW4Tag}`, 12.0, 700, "l1");
     add(
       proW4MtId,
-      -16,
-      -9,
-      "end",
+      pDx,
+      pDy2,
+      pAnchor,
       `4T · ${rPmt.latP50Ms.toFixed(2)}ms · ${getY(rPmt).toFixed(1)}%`,
       11.4,
       600,
@@ -701,8 +763,8 @@ const annotations = computed<TextAnnotation[]>(() => {
   if (rPw8Mt) {
     add(
       "otoha-v2-pro-w8-4t-b3",
-      10,
-      -15,
+      isDisambig ? 16 : 10,
+      isDisambig ? -40 : -15,
       "middle",
       `Pro 1215 W8 4T · ${rPw8Mt.latP50Ms.toFixed(2)}ms · ${getY(rPw8Mt).toFixed(1)}%`,
       11.1,
@@ -713,8 +775,8 @@ const annotations = computed<TextAnnotation[]>(() => {
   if (rP1t) {
     add(
       proW41tId,
-      10,
-      20,
+      12,
+      18,
       "start",
       `Pro ${proW4Tag} 1T · ${rP1t.latP50Ms.toFixed(2)}ms`,
       11.1,
@@ -1084,6 +1146,13 @@ const frameRefLines = computed(() => {
               stroke-width="1.5"
             />
             <polygon
+              v-else-if="pt.shape === 'diamond_comp'"
+              :points="diamondPoints(pt.cx, pt.cy, 4.9)"
+              :fill="pt.color"
+              :stroke="palette.markerStroke"
+              stroke-width="1.15"
+            />
+            <polygon
               v-else-if="pt.shape === 'star'"
               :points="starPoints(pt.cx, pt.cy, 7.8, 3.4)"
               :fill="pt.color"
@@ -1235,14 +1304,14 @@ const frameRefLines = computed(() => {
       </div>
 
       <div class="leg-row">
-        <div class="leg-group">神经竞品 (1T)</div>
+        <div class="leg-group">神经竞品 (1T / 3T–4T)</div>
         <div class="leg-items">
           <span class="leg-item" @mouseenter="hoveredFamily = 'msime'">
             <svg width="26" height="14" viewBox="0 0 26 14" aria-hidden="true">
               <line x1="2" y1="7" x2="24" y2="7" :stroke="palette.msime" stroke-width="1.65" stroke-linecap="round" />
               <circle cx="13" cy="7" r="3.4" :fill="palette.msime" :stroke="palette.markerStroke" stroke-width="1.0" />
             </svg>
-            <span>水杉 MSIME（词图 → ONNX 6x256 → 8x448）</span>
+            <span>水杉 MSIME（圆点 1T · 菱形 3T / 4T+万象Gram 满配）</span>
           </span>
 
           <span class="leg-item" @mouseenter="hoveredFamily = 'zhiyi'">
@@ -1250,7 +1319,7 @@ const frameRefLines = computed(() => {
               <line x1="2" y1="7" x2="24" y2="7" :stroke="palette.zhiyi" stroke-width="1.65" stroke-linecap="round" />
               <circle cx="13" cy="7" r="3.4" :fill="palette.zhiyi" :stroke="palette.markerStroke" stroke-width="1.0" />
             </svg>
-            <span>青简 + 知意（词图 → Feather → L12）</span>
+            <span>青简 + 知意（圆点 1T · 菱形 3T 对等）</span>
           </span>
 
           <span class="leg-item" @mouseenter="hoveredFamily = 'tongbian'">

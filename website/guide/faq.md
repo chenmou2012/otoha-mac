@@ -46,7 +46,7 @@ otohactl model import path/to/model.omp --switch
 
 ## 笔记本或低内存设备选哪个模型
 
-日常推荐随包内置的 **Otoha V2 Flash 1217**（约 `55 MB`、峰值内存约 `111 MB`，普通 CPU 响应约 `2.75 ms`）；内存充裕且希望长句更准，可选旗舰 **Otoha V2 Pro 1215**（约 `94 MB`、峰值内存约 `191 MB`）。详见 [模型选型与官方 .omp 卡](/models/catalog)。
+日常推荐随包内置的 **Otoha V2 Flash 1217**（约 `55 MB`、峰值内存约 `111 MB`，普通 CPU 响应约 `2.79 ms`）；内存充裕且希望长句更准，可选旗舰 **Otoha V2 Pro 1215**（约 `94 MB`、峰值内存约 `190 MB`）。详见 [模型选型与官方 .omp 卡](/models/catalog)。
 
 ## 关掉 Otoha Studio 窗口后，还能正常打字和检查更新吗
 

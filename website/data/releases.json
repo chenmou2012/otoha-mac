@@ -69,13 +69,13 @@
         "context_v2"
       ],
       "license": "Apache-2.0 AND GPL-3.0-or-later",
-      "summary": "40.3M 上下文消歧轻快主力（W4Dec+I8，OMP v2.0 强制含基础词库）：OtohaBench v1.5.1 加权综合 88.64%、真实前文 93.46%、反事实双翻 75.34%，R5 3500X 3T 尾键 P50 2.75 ms（单核 4.59 ms < 144Hz 单帧线）。",
+      "summary": "40.3M 上下文消歧轻快主力（W4Dec+I8，OMP v2.0 强制含基础词库）：OtohaBench v1.5.1 三轮审计加权综合 88.66%（零分隔符连续全拼 88.13%）、真实前文 93.62%、反事实双翻 75.34%，R5 3500X 3T 尾键 P50 2.79 ms（单核 4.56 ms < 144Hz 单帧线）。",
       "metrics": {
         "ob_challenge_p1": null,
         "ob_natural_p1": null,
         "pd_p1": null,
         "tp_p1": null,
-        "p50_ms": 2.75
+        "p50_ms": 2.79
       },
       "filename": "otoha-v2-flash-1217-w4dec-i8.omp",
       "size_bytes": 41581917,
@@ -114,13 +114,13 @@
         "context_v2"
       ],
       "license": "Apache-2.0 AND GPL-3.0-or-later",
-      "summary": "98.7M 上下文消歧高速旗舰（W4+I8，OMP v2.0 强制含基础词库）：OtohaBench v1.5.1 加权综合 90.05%、真实前文 95.39%、反事实双翻 76.71%，R5 3500X 4T 尾键 P50 7.43 ms（3T 8.90 ms，单核 16.28 ms < 60Hz 单帧线）。",
+      "summary": "98.7M 上下文消歧高速旗舰（W4Dec+I8，OMP v2.0 强制含基础词库）：OtohaBench v1.5.1 三轮审计加权综合 89.77%（零分隔符连续全拼 89.23%）、真实前文 95.47%、反事实双翻 77.40%，R5 3500X 4T 尾键 P50 7.04 ms（3T 8.24 ms，单核 15.45 ms < 60Hz 单帧线）。",
       "metrics": {
         "ob_challenge_p1": null,
         "ob_natural_p1": null,
         "pd_p1": null,
         "tp_p1": null,
-        "p50_ms": 7.43
+        "p50_ms": 7.04
       },
       "filename": "otoha-v2-pro-1215-w4i8.omp",
       "size_bytes": 68720403,

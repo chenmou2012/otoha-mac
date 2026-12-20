@@ -27,8 +27,8 @@ const tierCopy: Record<V2ModelTierSpec["id"], TierEditorialCopy> = {
     sub: "7E5D d=256 · 55.0 MiB 自包含包",
     desc: "随包内置的默认档位，覆盖绝大多数桌面与笔记本电脑。",
     bullets: [
-      "单核 1T 尾键 4.59 ms，低于 144Hz 单帧线（6.94 ms）",
-      "真实前文 93.46%，反事实最小对双翻 75.34%",
+      "单核 1T 尾键 4.56 ms，低于 144Hz 单帧线（6.94 ms）",
+      "真实前文 93.62%，反事实最小对双翻 75.34%",
       "开放配套 BatchTopK SAE 特征包，支持 CPU 低成本定制",
     ],
   },
@@ -36,8 +36,8 @@ const tierCopy: Record<V2ModelTierSpec["id"], TierEditorialCopy> = {
     sub: "9E5D d=512 · 94 MiB 自包含包",
     desc: "面向内存充裕桌面开发机与重度长文写作的高速旗舰。",
     bullets: [
-      "4T 尾键 7.43 ms，单核 1T 16.28 ms 压在 60Hz 帧线内",
-      "真实前文 95.39%，纯单句 86.44%，反事实双翻 76.71%",
+      "4T 尾键 7.04 ms，单核 1T 15.45 ms 压在 60Hz 帧线内",
+      "真实前文 95.47%，纯单句 85.93%，反事实双翻 77.40%",
       "共享全部 OLP / ORP 扩展，同步开放 98.7M SAE 特征包",
     ],
   },

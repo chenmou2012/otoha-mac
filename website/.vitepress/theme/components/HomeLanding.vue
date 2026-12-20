@@ -49,7 +49,7 @@ const flashStats = computed(() => {
   const memLabel = memMatch ? `${Math.round(Number(memMatch[1]))} MiB` : "111 MiB";
   return {
     pkgLabel,
-    latencyLabel: tier?.latency_display ?? "2.75 ms",
+    latencyLabel: tier?.latency_display ?? "2.79 ms",
     memLabel,
   };
 });
