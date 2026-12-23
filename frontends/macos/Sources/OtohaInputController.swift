@@ -59,7 +59,12 @@ final class OtohaInputController: IMKInputController {
     var tabCycles: UInt64 = 0
     var sawHintShown: Bool = false
 
+    /// Apple IMKTextInput / NSTextInputClient 规范的无显式替换范围哨兵（location = NSNotFound, length = 0）。
+    static let noReplacementRange = NSRange(location: NSNotFound, length: 0)
+
     weak var activeClient: (any IMKTextInput)?
+    /// 记录当前控制器是否已向活跃宿主写入非空 markedText，避免无预编辑态下误发空 setMarkedText("") 抹掉选区。
+    var hasMarkedTextInClient: Bool = false
 
     override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
         self.wireId = OtohaSharedEngine.shared.allocateWireId()
@@ -77,6 +82,7 @@ final class OtohaInputController: IMKInputController {
         super.activateServer(sender)
         let client = sender as? (any IMKTextInput)
         activeClient = client
+        hasMarkedTextInClient = false
         shared.activeController = self
         shared.panel.onSelectIndex = { [weak self] index in
             guard let self = self, let c = self.activeClient ?? self.client() else {
@@ -129,6 +135,7 @@ final class OtohaInputController: IMKInputController {
         pendingEarlySwitch = 0
         resetQuotes()
         clearSession(client: client, sendClear: true, immediateHide: true)
+        activeClient = nil
         super.deactivateServer(sender)
     }
 
@@ -283,10 +290,12 @@ final class OtohaInputController: IMKInputController {
                 wasTop1: false,
                 picked: nil
             )
-            clearSession(client: client, sendClear: true)
+            // 非空上屏不先调用 setMarkedText("")，直接由 insertText 原子替换当前预编辑文本，避免宿主状态竞态。
+            clearSession(client: client, sendClear: true, clearMarked: text.isEmpty)
             insertCommitted(text, client: client)
         } else {
             clearCompositionState()
+            clearMarkedText(client: client)
             lastKeyWasDigit = false
             recentAsciiTail.removeAll()
         }
@@ -467,17 +476,21 @@ final class OtohaInputController: IMKInputController {
     }
 
     func clearMarkedText(client: (any IMKTextInput)?) {
+        guard hasMarkedTextInClient else { return }
+        hasMarkedTextInClient = false
         guard let client = client else { return }
         client.setMarkedText(
-            "",
+            NSAttributedString(string: ""),
             selectionRange: NSRange(location: 0, length: 0),
-            replacementRange: NSRange(location: NSNotFound, length: NSNotFound)
+            replacementRange: Self.noReplacementRange
         )
     }
 
     func insertCommitted(_ text: String, client: (any IMKTextInput)?) {
         guard let client = client, !text.isEmpty else { return }
-        client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: NSNotFound))
+        // 按 IMKTextInput 契约，insertText 会自动替换并结束当前 markedText。
+        hasMarkedTextInClient = false
+        client.insertText(text, replacementRange: Self.noReplacementRange)
     }
 
     func syncPrivacy(sensitive: Bool, excluded: Bool) {

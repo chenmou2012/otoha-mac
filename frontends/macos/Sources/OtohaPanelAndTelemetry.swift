@@ -692,8 +692,9 @@ extension OtohaInputController {
             client.setMarkedText(
                 attr,
                 selectionRange: NSRange(location: caretLoc, length: 0),
-                replacementRange: NSRange(location: NSNotFound, length: NSNotFound)
+                replacementRange: Self.noReplacementRange
             )
+            hasMarkedTextInClient = true
         }
 
         let snapshot = CandidatePanelSnapshot(

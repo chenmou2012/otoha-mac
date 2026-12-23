@@ -281,7 +281,7 @@ extension OtohaInputController {
                 wasTop1: false,
                 picked: nil
             )
-            clearSession(client: client, sendClear: true)
+            clearSession(client: client, sendClear: true, clearMarked: commitText.isEmpty)
             if pureRawAscii {
                 OtohaText.recordRecentAsciiTail(&recentAsciiTail, committedAscii: commitText)
             }
@@ -504,7 +504,7 @@ extension OtohaInputController {
                             wasTop1: false,
                             picked: pickedCand
                         )
-                        clearSession(client: client, sendClear: true)
+                        clearSession(client: client, sendClear: true, clearMarked: finalText.isEmpty)
                         insertCommitted(finalText, client: client)
                         return true
                     }
